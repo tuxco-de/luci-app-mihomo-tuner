@@ -317,14 +317,181 @@ body.mt-ui .mt-form-grid > .cbi-value select {
 body.mt-ui .mt-form-grid > div[id$="-smart_policy_priority"],
 body.mt-ui .mt-form-grid > div[id$="-priority_ips"],
 body.mt-ui .mt-form-grid > div[id$="-speed_url"],
-body.mt-ui .mt-form-grid > div[id$="-cron_custom"] {
+body.mt-ui .mt-form-grid > div[id$="-cron_custom"],
+body.mt-ui .mt-form-grid > div[id$="-opt_mode"] {
     grid-column: 1 / -1;
 }
 
+/* 3-column compact row for 3-toggle link section */
+body.mt-ui .cbi-tabcontainer[data-tab="link"].mt-form-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 960px) {
+    body.mt-ui .cbi-tabcontainer[data-tab="link"].mt-form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
 @media (max-width: 820px) {
-    body.mt-ui .mt-form-grid {
+    body.mt-ui .mt-form-grid,
+    body.mt-ui .cbi-tabcontainer[data-tab="link"].mt-form-grid {
         grid-template-columns: 1fr;
     }
+}
+
+/* ==========================================================================
+   3. Modern Toggle Switch Cards (replaces raw LuCI Flag checkboxes)
+   ========================================================================== */
+
+body.mt-ui .cbi-value.mt-toggle-card {
+    position: relative;
+    cursor: pointer;
+    user-select: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 13px 15px !important;
+    margin: 0 !important;
+    background: var(--mt-surface-alt);
+    border: 1px solid var(--mt-border) !important;
+    border-radius: var(--mt-radius-md);
+    transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+body.mt-ui .cbi-value.mt-toggle-card:hover {
+    border-color: var(--mt-border-strong) !important;
+    background: var(--mt-surface-hover);
+}
+
+body.mt-ui .cbi-value.mt-toggle-card.is-on {
+    border-color: rgba(37, 99, 235, 0.38) !important;
+    background: rgba(37, 99, 235, 0.045);
+}
+
+/* Standalone toggle card outside mt-form-grid (e.g. Tab 3 auto_rules_enable) */
+body.mt-ui .cbi-section-node:not(.mt-form-grid) > .cbi-value.mt-toggle-card {
+    margin-bottom: 12px !important;
+}
+
+body.mt-ui .cbi-value.mt-toggle-card > .cbi-value-title {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 54px 0 0 !important;
+    margin: 0 !important;
+    text-align: left !important;
+    float: none !important;
+    font-size: 0.91rem !important;
+    font-weight: 600 !important;
+    color: var(--mt-text) !important;
+    line-height: 1.45 !important;
+}
+
+body.mt-ui .cbi-value.mt-toggle-card > .cbi-value-field {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    float: none !important;
+}
+
+body.mt-ui .cbi-value.mt-toggle-card > .cbi-value-field .cbi-value-description {
+    margin-top: 2px !important;
+    padding-right: 54px !important;
+}
+
+/* Hide raw native/Argon checkbox cleanly while keeping it live in DOM for LuCI CBI */
+body.mt-ui .cbi-value.mt-toggle-card input[type="checkbox"].mt-native-cb {
+    position: absolute !important;
+    opacity: 0 !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    pointer-events: none !important;
+}
+
+/* Pill Toggle Switch anchored at top-right of the toggle card */
+.mt-switch {
+    position: absolute;
+    top: 13px;
+    right: 14px;
+    width: 42px;
+    height: 24px;
+    border-radius: 999px;
+    background: var(--mt-border-strong);
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+    display: inline-block;
+    flex-shrink: 0;
+}
+
+.mt-switch-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.28);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mt-toggle-card.is-on .mt-switch {
+    background: var(--mt-primary);
+    box-shadow: 0 0 0 3px var(--mt-primary-soft);
+}
+
+.mt-toggle-card.is-on .mt-switch-thumb {
+    transform: translateX(18px);
+}
+
+/* ==========================================================================
+   4. Segmented Pill Controls (replaces short 2-3 option <select> dropdowns)
+   ========================================================================== */
+
+body.mt-ui select.mt-native-select-hidden {
+    display: none !important;
+}
+
+.mt-seg-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 3px;
+    background: var(--mt-surface);
+    border: 1px solid var(--mt-border-strong);
+    border-radius: var(--mt-radius-sm);
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.mt-seg-btn {
+    flex: 1 1 0;
+    min-width: 72px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 6px 10px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+    cursor: pointer;
+    background: transparent;
+    color: var(--mt-text-muted);
+    white-space: nowrap;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mt-seg-btn:hover {
+    color: var(--mt-text);
+    background: var(--mt-surface-hover);
+}
+
+.mt-seg-btn.is-active {
+    background: var(--mt-primary);
+    color: #ffffff;
+    box-shadow: 0 1px 4px rgba(37, 99, 235, 0.28);
 }
 
 /* Dual-Column Functional Workbench (e.g. CSV Governance + LightGBM Model Manager) */

@@ -26,10 +26,10 @@ o = s:taboption("strategy", Flag, "enabled", translate("启用 CF 代理节点�
 o.rmempty = false
 o.default = "1"
 
-o = s:taboption("strategy", ListValue, "opt_mode", translate("优选策略模式"))
-o:value("speed", translate("🚀 传输速度优先（下载带宽最高为主）"))
-o:value("balance", translate("⚖️ 智能均衡模式（带宽先达标，再从中优选延迟最低节点）"))
-o:value("latency", translate("⚡ 响应延迟优先（延迟最低为主，支持机房与网段优先锁定）"))
+o = s:taboption("strategy", ListValue, "opt_mode", translate("优选策略模式"), translate("速度优先按下载带宽最高选取；智能均衡在带宽达标后选最低延迟；延迟优先支持机房与直连网段锁定"))
+o:value("speed", translate("🚀 传输速度优先"))
+o:value("balance", translate("⚖️ 智能均衡模式"))
+o:value("latency", translate("⚡ 响应延迟优先"))
 o.default = "speed"
 
 o = s:taboption("strategy", Value, "min_speed", translate("均衡模式带宽门槛 (MB/s)"), translate("候选节点实测带宽达到此速度后，优先选取其中延迟最低者"))

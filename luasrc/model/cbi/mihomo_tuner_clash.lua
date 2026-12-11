@@ -73,32 +73,32 @@ o:depends("oc_enable", "1")
 o.rmempty = false
 o.default = "0"
 
-o = s:taboption("smart", ListValue, "smart_strategy", translate("负载均衡策略 (strategy)"), translate("sticky-sessions 可保持同站出口 IP 稳定，防止登录态/风控频繁跳转"))
+o = s:taboption("smart", ListValue, "smart_strategy", translate("负载均衡策略 (strategy)"), translate("sticky-sessions 保持同站出口 IP 稳定防风控；round-robin 轮询分摊负载"))
 o:depends({ oc_enable = "1", smart_enable = "1" })
-o:value("keep", translate("保持原配置不变"))
-o:value("sticky-sessions", translate("sticky-sessions（粘性会话，推荐防风控）"))
-o:value("round-robin", translate("round-robin（轮询负载均衡）"))
+o:value("keep", translate("保持原配置"))
+o:value("sticky-sessions", "sticky-sessions")
+o:value("round-robin", "round-robin")
 o.default = "keep"
 
 o = s:taboption("smart", ListValue, "smart_uselightgbm", translate("LightGBM 模型推理 (uselightgbm)"), translate("启用本地 Model.bin 机器学习模型预测节点质量"))
 o:depends({ oc_enable = "1", smart_enable = "1" })
-o:value("keep", translate("保持原配置不变"))
-o:value("1", translate("强制开启 (true)"))
-o:value("0", translate("强制关闭 (false)"))
+o:value("keep", translate("保持原配置"))
+o:value("1", translate("开启"))
+o:value("0", translate("关闭"))
 o.default = "keep"
 
-o = s:taboption("smart", ListValue, "smart_prefer_asn", translate("按目标 ASN 优先记忆 (prefer-asn)"), translate("按目标网站所属 ASN 维度记忆历史最优节点，大幅提升同服务商稳定性"))
+o = s:taboption("smart", ListValue, "smart_prefer_asn", translate("按目标 ASN 优先记忆 (prefer-asn)"), translate("按目标网站所属 ASN 维度记忆历史最优节点，提升同服务商稳定性"))
 o:depends({ oc_enable = "1", smart_enable = "1" })
-o:value("keep", translate("保持原配置不变"))
-o:value("1", translate("强制开启 (true)"))
-o:value("0", translate("强制关闭 (false)"))
+o:value("keep", translate("保持原配置"))
+o:value("1", translate("开启"))
+o:value("0", translate("关闭"))
 o.default = "keep"
 
 o = s:taboption("smart", ListValue, "smart_collectdata", translate("本地权重数据采集 (collectdata)"), translate("记录连接质量特征至 smart_weight_data.csv（建议配合数据轮转去噪使用）"))
 o:depends({ oc_enable = "1", smart_enable = "1" })
-o:value("keep", translate("保持原配置不变"))
-o:value("1", translate("强制开启 (true)"))
-o:value("0", translate("强制关闭 (false)"))
+o:value("keep", translate("保持原配置"))
+o:value("1", translate("开启"))
+o:value("0", translate("关闭"))
 o.default = "keep"
 
 o = s:taboption("smart", Value, "smart_tolerance", translate("延迟切换容差 (tolerance, ms)"), translate("留空保持原配置；仅当新节点延迟优势大于该阈值时才切换，推荐 50~100"))
@@ -131,18 +131,18 @@ o:depends("oc_enable", "1")
 o.rmempty = false
 o.default = "1"
 
-o = s:taboption("csv", ListValue, "csv_schedule", translate("自动治理频率"))
+o = s:taboption("csv", ListValue, "csv_schedule", translate("自动治理频率"), translate("按周期执行流式去噪与轮转，避免 CSV 膨胀"))
 o:depends({ oc_enable = "1", csv_auto_enable = "1" })
-o:value("daily", translate("每天凌晨 03:30（推荐）"))
+o:value("daily", translate("每天 03:30"))
 o:value("12h", translate("每 12 小时"))
 o:value("6h", translate("每 6 小时"))
 o.default = "daily"
 
-o = s:taboption("csv", ListValue, "csv_max_mb", translate("触发归档轮转体积上限"), translate("文件超过该体积时先将去噪后的高质量数据 gzip 归档再裁剪（需低于 100 MB）"))
+o = s:taboption("csv", ListValue, "csv_max_mb", translate("触发归档轮转体积上限"), translate("超限自动将干净样本 gzip 归档后再裁剪（低于 Mihomo 100 MB 硬上限）"))
 o:depends({ oc_enable = "1", csv_auto_enable = "1" })
-o:value("20", translate("20 MB（小闪存路由器推荐）"))
-o:value("50", translate("50 MB（推荐默认）"))
-o:value("80", translate("80 MB"))
+o:value("20", "20 MB")
+o:value("50", translate("50 MB（推荐）"))
+o:value("80", "80 MB")
 o.default = "50"
 
 o = s:taboption("csv", Value, "csv_max_rows", translate("活跃 CSV 最大保留干净行数"), translate("去噪后若仍超过该行数，仅保留最新的 N 条记录（始终保留完整 40 列标准表头）"))

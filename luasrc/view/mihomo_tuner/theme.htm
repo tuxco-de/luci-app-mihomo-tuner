@@ -1,14 +1,124 @@
-<link rel="stylesheet" href="<%=resource%>/mihomo_tuner/tuner.css?v=2.2.0" />
+<link rel="stylesheet" href="<%=resource%>/mihomo_tuner/tuner.css?v=2.3.0" />
 <script type="text/javascript">//<![CDATA[
 (function() {
     if (window.__mtThemeInit) return;
     window.__mtThemeInit = true;
 
+    function triggerCbiUpdate(el) {
+        try {
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+        } catch (e) {}
+        if (el.id && typeof window.cbi_d_update === "function") {
+            try { window.cbi_d_update(el.id); } catch (e) {}
+        }
+    }
+
+    function upgradeToggleCards() {
+        var cbs = document.querySelectorAll('.cbi-value > .cbi-value-field input[type="checkbox"]');
+        for (var i = 0; i < cbs.length; i++) {
+            var cb = cbs[i];
+            if (cb.dataset.mtEnhanced) continue;
+            var row = cb.closest(".cbi-value");
+            if (!row || row.closest(".cbi-section-table, .table, .mt-card")) continue;
+            // Skip multi-checkbox widgets
+            if (row.querySelectorAll('input[type="checkbox"]').length !== 1) continue;
+
+            cb.dataset.mtEnhanced = "1";
+            cb.classList.add("mt-native-cb");
+            row.classList.add("mt-toggle-card");
+
+            var sw = document.createElement("span");
+            sw.className = "mt-switch";
+            sw.setAttribute("aria-hidden", "true");
+            sw.innerHTML = '<span class="mt-switch-thumb"></span>';
+            row.appendChild(sw);
+
+            (function(card, input) {
+                function sync() {
+                    if (input.checked) card.classList.add("is-on");
+                    else card.classList.remove("is-on");
+                }
+                sync();
+                input.addEventListener("change", sync);
+                card.addEventListener("click", function(ev) {
+                    if (ev.target && (ev.target.tagName === "A" || ev.target.tagName === "BUTTON")) return;
+                    if (ev.target === input) return;
+                    ev.preventDefault();
+                    input.checked = !input.checked;
+                    sync();
+                    triggerCbiUpdate(input);
+                });
+            })(row, cb);
+        }
+    }
+
+    function upgradeSegmentedSelects() {
+        var sels = document.querySelectorAll(".mt-form-grid > .cbi-value > .cbi-value-field select");
+        for (var i = 0; i < sels.length; i++) {
+            var sel = sels[i];
+            if (sel.dataset.mtEnhanced) continue;
+            if (sel.multiple) continue;
+            var opts = sel.options;
+            if (!opts || opts.length < 2 || opts.length > 3) continue;
+
+            // Skip LuCI comboboxes (which include an empty/custom option)
+            var isCombo = false;
+            for (var k = 0; k < opts.length; k++) {
+                var ov = opts[k].value;
+                var ot = (opts[k].text || "").trim();
+                if (ov === "" || ot.indexOf("--") === 0) {
+                    isCombo = true;
+                    break;
+                }
+            }
+            if (isCombo) continue;
+
+            sel.dataset.mtEnhanced = "1";
+            sel.classList.add("mt-native-select-hidden");
+
+            var group = document.createElement("div");
+            group.className = "mt-seg-group";
+
+            (function(selectEl, segGroup) {
+                var btns = [];
+                function syncSeg() {
+                    for (var b = 0; b < btns.length; b++) {
+                        if (btns[b].dataset.val === selectEl.value) {
+                            btns[b].classList.add("is-active");
+                        } else {
+                            btns[b].classList.remove("is-active");
+                        }
+                    }
+                }
+                for (var idx = 0; idx < selectEl.options.length; idx++) {
+                    var opt = selectEl.options[idx];
+                    var btn = document.createElement("button");
+                    btn.type = "button";
+                    btn.className = "mt-seg-btn";
+                    btn.dataset.val = opt.value;
+                    btn.textContent = opt.text;
+                    btn.addEventListener("click", (function(val) {
+                        return function() {
+                            if (selectEl.value === val) return;
+                            selectEl.value = val;
+                            syncSeg();
+                            triggerCbiUpdate(selectEl);
+                        };
+                    })(opt.value));
+                    btns.push(btn);
+                    segGroup.appendChild(btn);
+                }
+                syncSeg();
+                selectEl.addEventListener("change", syncSeg);
+                selectEl.parentNode.insertBefore(segGroup, selectEl.nextSibling);
+            })(sel, group);
+        }
+    }
+
     function enhanceLayout() {
         if (document.body) {
             document.body.classList.add("mt-ui");
         }
-        // Apply 2-column grouped form grid to tabbed CBI containers and multi-field form sections
         var tabContainers = document.querySelectorAll(".cbi-tabcontainer");
         for (var i = 0; i < tabContainers.length; i++) {
             tabContainers[i].classList.add("mt-form-grid");
@@ -22,6 +132,8 @@
                 n.classList.add("mt-form-grid");
             }
         }
+        upgradeToggleCards();
+        upgradeSegmentedSelects();
     }
 
     if (document.body) {
