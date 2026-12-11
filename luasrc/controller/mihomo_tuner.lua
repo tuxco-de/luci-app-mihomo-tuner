@@ -115,6 +115,12 @@ function index()
     entry({"admin", "services", "mihomo_tuner", "match_action"}, call("action_match_action")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "match_probe"}, call("action_match_probe")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "match_clear"}, call("action_match_clear")).leaf = true
+
+    -- Smart Weight CSV Denoise & Rotation APIs
+    entry({"admin", "services", "mihomo_tuner", "csv_inspect"}, call("action_csv_inspect")).leaf = true
+    entry({"admin", "services", "mihomo_tuner", "csv_maintain"}, call("action_csv_maintain")).leaf = true
+    entry({"admin", "services", "mihomo_tuner", "csv_reset"}, call("action_csv_reset")).leaf = true
+    entry({"admin", "services", "mihomo_tuner", "csv_clear_archives"}, call("action_csv_clear_archives")).leaf = true
 end
 
 function action_run_now()
@@ -502,4 +508,33 @@ function action_match_clear()
     else
         luci.http.write_json({ status = "error", message = "清理失败" })
     end
+end
+
+local function run_csv_cmd(subcmd)
+    luci.http.prepare_content("application/json")
+    local p = io.popen("/bin/sh /usr/share/mihomo_tuner/mt_smart_csv.sh " .. subcmd .. " 2>/dev/null")
+    local raw = p and p:read("*a") or ""
+    if p then p:close() end
+    local parsed = json.parse(raw)
+    if type(parsed) == "table" then
+        luci.http.write_json(parsed)
+    else
+        luci.http.write_json({ status = "error", message = "Smart 权重数据处理失败" })
+    end
+end
+
+function action_csv_inspect()
+    run_csv_cmd("inspect")
+end
+
+function action_csv_maintain()
+    run_csv_cmd("maintain --force")
+end
+
+function action_csv_reset()
+    run_csv_cmd("reset")
+end
+
+function action_csv_clear_archives()
+    run_csv_cmd("clear_archives")
 end

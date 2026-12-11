@@ -48,11 +48,13 @@ jobs:
       - name: Check Shell scripts syntax
         run: |
           sh -n root/usr/share/mihomo_tuner/mihomo_tuner.sh
+          sh -n root/usr/share/mihomo_tuner/mt_smart_csv.sh
           sh -n root/etc/init.d/mihomo_tuner
           sh -n install.sh
           bash -n scripts/build-ipk.sh
-          shellcheck -S error -s sh root/usr/share/mihomo_tuner/mihomo_tuner.sh install.sh
-          shellcheck -S error -s bash scripts/build-ipk.sh
+          bash -n scripts/test-smart-csv.sh
+          shellcheck -S error -s sh root/usr/share/mihomo_tuner/mihomo_tuner.sh root/usr/share/mihomo_tuner/mt_smart_csv.sh install.sh
+          shellcheck -S error -s bash scripts/build-ipk.sh scripts/test-smart-csv.sh
 
       - name: Check Ruby scripts syntax
         run: |
@@ -88,8 +90,10 @@ jobs:
             ' "$f"
           done
 
-      - name: Run mt_openclash.rb multi-subscription unit tests
-        run: ruby scripts/test-patcher.rb
+      - name: Run mt_openclash.rb & mt_smart_csv.sh unit tests
+        run: |
+          ruby scripts/test-patcher.rb
+          bash scripts/test-smart-csv.sh
 
   build:
     name: Build IPK (${{ matrix.arch }})

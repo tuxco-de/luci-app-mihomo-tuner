@@ -93,7 +93,8 @@ chmod +x /etc/init.d/mihomo_tuner \
     /usr/share/mihomo_tuner/mihomo_tuner.sh \
     /usr/share/mihomo_tuner/mt_openclash.lua \
     /usr/share/mihomo_tuner/mt_openclash.rb \
-    /usr/share/mihomo_tuner/mt_match_guard.lua
+    /usr/share/mihomo_tuner/mt_match_guard.lua \
+    /usr/share/mihomo_tuner/mt_smart_csv.sh
 
 # 3. Clear LuCI cache, sync providers & reload services
 rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/

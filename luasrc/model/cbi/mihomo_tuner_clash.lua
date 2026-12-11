@@ -153,7 +153,71 @@ o.placeholder = "如 80"
 o = s:option(Value, "policy_priority", translate("专属权重偏好 (policy-priority)"))
 o.placeholder = "如：香港|HK:1.25;日本|JP:1.15"
 
+-- 4. Smart 权重数据 (smart_weight_data.csv) 自动轮转与去噪
+s = m:section(TypedSection, "mihomo_tuner", translate("Smart 权重数据治理（轮转与去噪）"),
+    translate("Mihomo 的 <code>smart_weight_data.csv</code> 在达到 100 MB 后会停止写入，且易被 DNS/DoT（53/853 端口）和零下载微连接占满。开启自动治理后将流式去噪、按天/行数裁剪并支持轮转前 gzip 归档，持续为 LightGBM 保持高质量训练样本。"))
+s.anonymous = true
+s.addremove = false
+
+o = s:option(Flag, "csv_auto_enable", translate("启用权重数据定时去噪与轮转"), translate("定时流式清理噪声样本并防止 CSV 撞到 100 MB 上限导致停写"))
+o:depends("oc_enable", "1")
+o.rmempty = false
+o.default = "1"
+
+o = s:option(ListValue, "csv_schedule", translate("自动治理频率"))
+o:depends({ oc_enable = "1", csv_auto_enable = "1" })
+o:value("daily", translate("每天凌晨 03:30（推荐）"))
+o:value("12h", translate("每 12 小时"))
+o:value("6h", translate("每 6 小时"))
+o.default = "daily"
+
+o = s:option(ListValue, "csv_max_mb", translate("触发归档轮转体积上限"), translate("文件超过该体积时自动将去噪后的高质量数据 gzip 归档后再裁剪（需低于 Mihomo 100 MB 硬上限）"))
+o:depends({ oc_enable = "1", csv_auto_enable = "1" })
+o:value("20", translate("20 MB（小闪存路由器推荐）"))
+o:value("50", translate("50 MB（推荐默认）"))
+o:value("80", translate("80 MB"))
+o.default = "50"
+
+o = s:option(Value, "csv_max_rows", translate("活跃 CSV 最大保留干净行数"), translate("去噪后若仍超过该行数，将保留最新的 N 条记录（始终保留完整 40 列标准表头）"))
+o:depends({ oc_enable = "1", csv_auto_enable = "1" })
+o.datatype = "uinteger"
+o.default = "50000"
+
+o = s:option(ListValue, "csv_keep_days", translate("样本保留天数"), translate("丢弃过旧的历史网络特征，防止过时线路数据误导模型"))
+o:depends({ oc_enable = "1", csv_auto_enable = "1" })
+o:value("7", translate("保留最近 7 天"))
+o:value("14", translate("保留最近 14 天（推荐）"))
+o:value("30", translate("保留最近 30 天"))
+o:value("0", translate("不按天数裁剪（仅按行数与体积）"))
+o.default = "14"
+
+o = s:option(Flag, "csv_filter_dns", translate("剔除 DNS / DoT / DoH / NTP 噪声"), translate("过滤 53/853/5353/123 端口及常见 DoH 解析域名产生的海量微小查询样本"))
+o:depends("oc_enable", "1")
+o.rmempty = false
+o.default = "1"
+
+o = s:option(Flag, "csv_filter_micro", translate("剔除零下载微连接噪声"), translate("过滤无下载载荷、上传 < 10KB 且耗时 < 0.6s 的空连接/探测包（自动保留真实丢包失败样本）"))
+o:depends("oc_enable", "1")
+o.rmempty = false
+o.default = "1"
+
+o = s:option(Flag, "csv_dedup", translate("合并同秒突发重复样本"), translate("对同一策略组、节点、目标域名与端口在同一秒内的重复记录自动去重"))
+o:depends("oc_enable", "1")
+o.rmempty = false
+o.default = "1"
+
+o = s:option(Flag, "csv_archive_enable", translate("轮转前自动 gzip 归档干净样本"), translate("归档至 /etc/mihomo_tuner/smart_archives/，方便后续导出用于离线训练专属 Model.bin"))
+o:depends("oc_enable", "1")
+o.rmempty = false
+o.default = "1"
+
+o = s:option(Value, "csv_archive_keep", translate("最多保留归档份数"), translate("超出份数自动清理最早的历史归档压缩包"))
+o:depends({ oc_enable = "1", csv_archive_enable = "1" })
+o.datatype = "uinteger"
+o.default = "3"
+
 function m.on_after_commit(self)
+    luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh cron >/dev/null 2>&1")
     luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_sync >/dev/null 2>&1 &")
 end
 

@@ -132,7 +132,8 @@ chmod 0755 \
     "${DATA_DIR}/usr/share/mihomo_tuner/mihomo_tuner.sh" \
     "${DATA_DIR}/usr/share/mihomo_tuner/mt_openclash.rb" \
     "${DATA_DIR}/usr/share/mihomo_tuner/mt_openclash.lua" \
-    "${DATA_DIR}/usr/share/mihomo_tuner/mt_match_guard.lua"
+    "${DATA_DIR}/usr/share/mihomo_tuner/mt_match_guard.lua" \
+    "${DATA_DIR}/usr/share/mihomo_tuner/mt_smart_csv.sh"
 
 if [ -n "$CFST_BIN" ] && [ -f "$CFST_BIN" ]; then
     mkdir -p "${DATA_DIR}/usr/bin"

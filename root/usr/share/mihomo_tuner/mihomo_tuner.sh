@@ -912,6 +912,7 @@ run() {
 OC_RB="/usr/share/mihomo_tuner/mt_openclash.rb"
 OC_LUA="/usr/share/mihomo_tuner/mt_openclash.lua"
 MG_LUA="/usr/share/mihomo_tuner/mt_match_guard.lua"
+CSV_SH="/usr/share/mihomo_tuner/mt_smart_csv.sh"
 OC_PROXY_CACHE="/tmp/mt_oc_proxy_nodes"
 OC_HOOK_FILE="/etc/openclash/custom/openclash_custom_overwrite.sh"
 
@@ -1339,7 +1340,7 @@ update_cron() {
     mkdir -p /etc/crontabs 2>/dev/null
     [ -f "$cron_file" ] || touch "$cron_file"
 
-    local enabled cron_en cron_period cron_time cron_custom oc_en mg_en mg_period
+    local enabled cron_en cron_period cron_time cron_custom oc_en mg_en mg_period csv_en csv_sched
     config_load "$CONF"
     config_get_bool enabled config enabled 0
     config_get_bool cron_en config cron_enable 0
@@ -1349,6 +1350,8 @@ update_cron() {
     config_get_bool oc_en config oc_enable 1
     config_get_bool mg_en config match_guard_enable 1
     config_get mg_period config match_guard_period "2m"
+    config_get_bool csv_en config csv_auto_enable 1
+    config_get csv_sched config csv_schedule "daily"
 
     sed -i -e "/mihomo_tuner\.sh/d" -e "/cf_speedtest\.sh/d" "$cron_file" 2>/dev/null || true
 
@@ -1400,6 +1403,17 @@ update_cron() {
         esac
         echo "${mg_expr} /usr/share/mihomo_tuner/mihomo_tuner.sh match_scan >/dev/null 2>&1" >> "$cron_file"
         log "已更新漏网流量 (MATCH) 定时巡检任务：[${mg_expr}]"
+    fi
+
+    if [ "$oc_en" -eq 1 ] && [ "$csv_en" -eq 1 ]; then
+        local csv_expr="30 3 * * *"
+        case "$csv_sched" in
+            6h)    csv_expr="30 */6 * * *" ;;
+            12h)   csv_expr="30 */12 * * *" ;;
+            daily) csv_expr="30 3 * * *" ;;
+        esac
+        echo "${csv_expr} /usr/share/mihomo_tuner/mihomo_tuner.sh smart_csv maintain >/dev/null 2>&1" >> "$cron_file"
+        log "已更新 Smart 权重数据去噪与轮转任务：[${csv_expr}]"
     fi
     /etc/init.d/cron reload 2>/dev/null || true
 }
@@ -1467,6 +1481,10 @@ case "$1" in
         ;;
     match_status)
         /usr/bin/lua "$MG_LUA" status
+        ;;
+    smart_csv)
+        shift
+        sh "$CSV_SH" "$@"
         ;;
     pin)
         pin_ip "$2" "$3" "$4" "$5" "$6"
