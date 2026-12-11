@@ -1,0 +1,262 @@
+name: CI & Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      cfst_version:
+        description: "XIU2/CloudflareSpeedTest release version for multi-arch builds"
+        required: false
+        default: "v2.3.5"
+        type: string
+      pkg_version:
+        description: "Override package version (leave empty to read from Makefile)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEFAULT_CFST_VERSION: v2.3.5
+
+jobs:
+  lint-and-test:
+    name: Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install validation tools (Lua 5.1, Ruby, ShellCheck, jq)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.1 ruby shellcheck jq
+
+      - name: Check Shell scripts syntax
+        run: |
+          sh -n root/usr/share/mihomo_tuner/mihomo_tuner.sh
+          sh -n root/etc/init.d/mihomo_tuner
+          sh -n install.sh
+          bash -n scripts/build-ipk.sh
+          shellcheck -S error -s sh root/usr/share/mihomo_tuner/mihomo_tuner.sh install.sh
+          shellcheck -S error -s bash scripts/build-ipk.sh
+
+      - name: Check Ruby scripts syntax
+        run: |
+          ruby -c root/usr/share/mihomo_tuner/mt_openclash.rb
+          ruby -c scripts/test-patcher.rb
+
+      - name: Validate LuCI menu & ACL JSON
+        run: |
+          jq empty root/usr/share/luci/menu.d/luci-app-mihomo-tuner.json
+          jq empty root/usr/share/rpcd/acl.d/luci-app-mihomo-tuner.json
+
+      - name: Check Lua 5.1 syntax (OpenWrt target runtime)
+        run: |
+          for f in luasrc/controller/*.lua luasrc/model/cbi/*.lua root/usr/share/mihomo_tuner/*.lua; do
+            luac5.1 -p "$f"
+            echo "Lua 5.1 OK: $f"
+          done
+
+      - name: Check embedded JavaScript in LuCI templates
+        run: |
+          for f in luasrc/view/mihomo_tuner/*.htm; do
+            node -e '
+              const fs = require("fs");
+              const s = fs.readFileSync(process.argv[1], "utf8");
+              const m = s.match(/<script[^>]*>([\s\S]*?)<\/script>/);
+              if (!m) process.exit(0);
+              const js = m[1]
+                .replace(/\/\/<!\[CDATA\[/g, "")
+                .replace(/\/\/\]\]>/g, "")
+                .replace(/<%[\s\S]*?%>/g, "URL");
+              new Function(js);
+              console.log("JS OK:", process.argv[1]);
+            ' "$f"
+          done
+
+      - name: Run mt_openclash.rb multi-subscription unit tests
+        run: ruby scripts/test-patcher.rb
+
+  build:
+    name: Build IPK (${{ matrix.arch }})
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            cfst_asset: cfst_linux_amd64.tar.gz
+            elf_expect: x86-64
+          - arch: arm64
+            cfst_asset: cfst_linux_arm64.tar.gz
+            elf_expect: aarch64
+          - arch: armv7
+            cfst_asset: cfst_linux_armv7.tar.gz
+            elf_expect: ARM
+          - arch: all
+            cfst_asset: ""
+            elf_expect: ""
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve package version
+        id: meta
+        run: |
+          if [ -n "${{ github.event.inputs.pkg_version }}" ]; then
+            ver="${{ github.event.inputs.pkg_version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            ver="${GITHUB_REF#refs/tags/v}"
+          else
+            ver="$(awk -F':=' '/^PKG_VERSION:=/{print $2; exit}' Makefile | tr -d '[:space:]')"
+          fi
+          ver="${ver#v}"
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+          cfst_ver="${{ github.event.inputs.cfst_version }}"
+          [ -z "$cfst_ver" ] && cfst_ver="${DEFAULT_CFST_VERSION}"
+          echo "cfst_version=${cfst_ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare cfst binary (${{ matrix.arch }})
+        id: cfst
+        run: |
+          arch="${{ matrix.arch }}"
+          asset="${{ matrix.cfst_asset }}"
+          cfst_ver="${{ steps.meta.outputs.cfst_version }}"
+
+          if [ "$arch" = "all" ]; then
+            echo "bin=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          mkdir -p /tmp/cfst-dl
+          url="https://github.com/XIU2/CloudflareSpeedTest/releases/download/${cfst_ver}/${asset}"
+          echo "Downloading ${url}..."
+          if curl -fsSL --retry 3 --retry-delay 3 -o "/tmp/cfst-dl/${asset}" "$url"; then
+            tar -xzf "/tmp/cfst-dl/${asset}" -C /tmp/cfst-dl
+            bin_path="$(find /tmp/cfst-dl -maxdepth 2 -type f \( -name 'cfst' -o -name 'CloudflareST' \) | head -n 1)"
+            if [ -z "$bin_path" ] || [ ! -f "$bin_path" ]; then
+              echo "Error: cfst binary not found in ${asset}" >&2
+              exit 1
+            fi
+            chmod 0755 "$bin_path"
+            file_info="$(file "$bin_path")"
+            echo "Downloaded binary: ${file_info}"
+            echo "$file_info" | grep -qi "${{ matrix.elf_expect }}"
+            echo "bin=${bin_path}" >> "$GITHUB_OUTPUT"
+          elif [ "$arch" = "x86_64" ] && [ -f "root/usr/bin/cfst" ]; then
+            echo "Fallback to bundled root/usr/bin/cfst"
+            echo "bin=${PWD}/root/usr/bin/cfst" >> "$GITHUB_OUTPUT"
+          else
+            echo "Error: failed to download ${url}" >&2
+            exit 1
+          fi
+
+      - name: Build OpenWrt .ipk and portable tarball
+        run: |
+          chmod +x scripts/build-ipk.sh
+          args=(--arch "${{ matrix.arch }}" --version "${{ steps.meta.outputs.version }}" --out-dir dist)
+          if [ -n "${{ steps.cfst.outputs.bin }}" ]; then
+            args+=(--cfst "${{ steps.cfst.outputs.bin }}")
+          fi
+          ./scripts/build-ipk.sh "${args[@]}"
+
+      - name: Verify generated .ipk structure
+        run: |
+          ipk="$(ls dist/*.ipk | head -n 1)"
+          echo "Inspecting ${ipk}..."
+          tar -tzf "$ipk" | grep -q 'debian-binary'
+          tar -tzf "$ipk" | grep -q 'control.tar.gz'
+          tar -tzf "$ipk" | grep -q 'data.tar.gz'
+
+          verify_dir="$(mktemp -d)"
+          tar -xzf "$ipk" -C "$verify_dir"
+          [ "$(cat "${verify_dir}/debian-binary")" = "2.0" ]
+
+          echo "=== control ==="
+          tar -xzf "${verify_dir}/control.tar.gz" -O ./control
+          tar -tzf "${verify_dir}/control.tar.gz" | grep -q 'postinst'
+          tar -tzf "${verify_dir}/control.tar.gz" | grep -q 'prerm'
+          tar -tzf "${verify_dir}/control.tar.gz" | grep -q 'conffiles'
+
+          echo "=== data payload ==="
+          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/lib/lua/luci/controller/mihomo_tuner.lua'
+          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mihomo_tuner.sh'
+          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mt_openclash.rb'
+          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mt_match_guard.lua'
+          if [ "${{ matrix.arch }}" != "all" ]; then
+            tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/bin/cfst'
+          fi
+          rm -rf "$verify_dir"
+          echo "IPK verification passed!"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-mihomo-tuner-${{ matrix.arch }}
+          path: dist/*
+          retention-days: 30
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd release-assets
+          sha256sum *.ipk *.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-assets/*.ipk
+            release-assets/*.tar.gz
+            release-assets/SHA256SUMS.txt
+          body: |
+            ## 安装方式
+
+            ### 方式一：通过 `opkg` 安装 `.ipk`（推荐）
+            根据路由器架构下载对应 `.ipk` 上传至路由器 `/tmp` 目录后执行：
+            ```sh
+            opkg update
+            opkg install /tmp/luci-app-mihomo-tuner_*.ipk
+            ```
+            - **x86_64 软路由 / iStoreOS**：选择 `*_x86_64.ipk`
+            - **ARM64 路由器（R4S / R5S / Pi4 / MT798x 等）**：选择 `*_arm64.ipk`
+            - **ARMv7 路由器**：选择 `*_armv7.ipk`
+            - **仅使用 Mihomo 调优（不内置 cfst 二进制）**：选择 `*_all-nocfst.ipk`
+
+            ### 方式二：压缩包直装（兼容旧版 `cf_speedtest` 自动无损迁移）
+            ```sh
+            tar -xzf luci-app-mihomo-tuner-*.tar.gz -C /tmp/mt && sh /tmp/mt/install.sh && rm -rf /tmp/mt
+            ```

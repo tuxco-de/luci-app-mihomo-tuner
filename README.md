@@ -1,5 +1,7 @@
 # luci-app-mihomo-tuner（Mihomo 优化）
 
+[![CI & Release](https://github.com/tuxco-de/luci-app-mihomo-tuner/actions/workflows/ci.yml/badge.svg)](https://github.com/tuxco-de/luci-app-mihomo-tuner/actions/workflows/ci.yml)
+
 > 面向 **OpenWrt / iStoreOS + OpenClash (Mihomo Meta Smart)** 的非侵入式高内聚调优套件。支持从旧版 `luci-app-cf-speedtest` 自动无损迁移配置与漏网记录。
 
 ---
@@ -30,8 +32,12 @@
 
 ```text
 luci-app-mihomo-tuner/
+├── .github/workflows/ci.yml                            # GitHub Actions 语法校验、单测、多架构 .ipk 构建与自动发版
 ├── Makefile
 ├── install.sh                                          # 一键部署并自动迁移清理旧版 cf_speedtest
+├── scripts/
+│   ├── build-ipk.sh                                    # OpenWrt .ipk 与便携压缩包构建脚本
+│   └── test-patcher.rb                                 # mt_openclash.rb 多订阅兼容自动化单测
 ├── luasrc/
 │   ├── controller/mihomo_tuner.lua                     # 4 标签路由与 Mihomo / MATCH / CF API
 │   ├── model/cbi/
@@ -65,8 +71,16 @@ luci-app-mihomo-tuner/
 
 ---
 
-## 快速部署
+## 快速安装与自动构建
 
+### 1. 通过 GitHub Releases 安装 `.ipk`（推荐）
+前往 [Releases](https://github.com/tuxco-de/luci-app-mihomo-tuner/releases) 下载对应路由器架构的 `.ipk`（`x86_64` / `arm64` / `armv7` / `all-nocfst`），上传至路由器 `/tmp` 目录后执行：
+```bash
+opkg update
+opkg install /tmp/luci-app-mihomo-tuner_*.ipk
+```
+
+### 2. 源码一键直装
 ```bash
 tar --exclude='.git' --exclude='.DS_Store' -czf - . | ssh root@<router-ip> '
   rm -rf /tmp/luci-app-mihomo-tuner && mkdir -p /tmp/luci-app-mihomo-tuner &&
@@ -74,4 +88,14 @@ tar --exclude='.git' --exclude='.DS_Store' -czf - . | ssh root@<router-ip> '
   sh /tmp/luci-app-mihomo-tuner/install.sh &&
   rm -rf /tmp/luci-app-mihomo-tuner
 '
+```
+
+### 3. 本地打包与 CI 发版
+```bash
+# 本地运行单测并构建 x86_64 .ipk
+ruby scripts/test-patcher.rb
+./scripts/build-ipk.sh --arch x86_64
+
+# 推送版本标签自动触发 GitHub Actions 多架构构建并发布 Release
+git tag v2.0.0 && git push origin v2.0.0
 ```

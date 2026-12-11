@@ -3,7 +3,7 @@
 
 require 'yaml'
 
-MANAGED_STATE_FILE = '/tmp/mt_oc_managed_state.yml'
+MANAGED_STATE_FILE = ENV.fetch('MT_MANAGED_STATE_FILE', '/tmp/mt_oc_managed_state.yml')
 PROBE_LISTENER_NAME = 'mt-match-probe'
 PROBE_LISTENER_PORT = 17899
 
