@@ -22,7 +22,7 @@ end
 local m, s, o
 
 m = Map("mihomo_tuner", translate("Mihomo 优化 — Smart 策略与内核联动"),
-    translate("面向 <b>OpenClash / Mihomo Meta Smart</b> 的非侵入式调优控制中心：提供 Smart 策略组权重与 LightGBM 参数覆写、自动化路由规则热注入、Cloudflare 套壳代理节点优选打通，以及换 IP 精准释放旧长连接。"))
+    translate("面向 <b>Mihomo Meta Smart</b> 的非侵入式调优控制中心：提供 Smart 策略组权重与 LightGBM 参数覆写、自动化路由规则热注入、Cloudflare 套壳代理节点优选打通，以及换 IP 精准释放旧长连接。"))
 
 -- 顶部实时状态总览（Mihomo 内核 + LightGBM + Smart 策略组卡片）
 s = m:section(TypedSection, "mihomo_tuner")
@@ -33,13 +33,13 @@ o = s:option(DummyValue, "_clash_dash")
 o.rawhtml = true
 o.template = "mihomo_tuner/clash_dashboard"
 
--- 1. OpenClash 内核联动总控
-s = m:section(TypedSection, "mihomo_tuner", translate("OpenClash / Mihomo 联动开关"),
+-- 1. Mihomo 内核联动总控
+s = m:section(TypedSection, "mihomo_tuner", translate("Mihomo 联动开关"),
     translate("所有修改均作用于运行时配置副本与官方覆写钩子（<code>openclash_custom_overwrite.sh</code>），不触碰原始订阅文件。关闭总开关并保存即可一键回滚至零侵入状态。"))
 s.anonymous = true
 s.addremove = false
 
-o = s:option(Flag, "oc_enable", translate("启用 OpenClash / Mihomo 深度增强"), translate("开启后自动维护覆写钩子并通过 Mihomo REST API 无感热重载配置"))
+o = s:option(Flag, "oc_enable", translate("启用 Mihomo 深度增强"), translate("开启后自动维护覆写钩子并通过 Mihomo REST API 无感热重载配置"))
 o.rmempty = false
 o.default = "1"
 

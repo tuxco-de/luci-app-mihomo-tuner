@@ -101,7 +101,7 @@ function index()
     entry({"admin", "services", "mihomo_tuner", "reload_dns"}, call("action_reload_dns")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "query_dns"}, call("action_query_dns")).leaf = true
 
-    -- Mihomo / OpenClash Enhancement APIs
+    -- Mihomo Enhancement APIs
     entry({"admin", "services", "mihomo_tuner", "oc_status"}, call("action_oc_status")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "oc_sync"}, call("action_oc_sync")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "oc_close_conns"}, call("action_oc_close_conns")).leaf = true
@@ -121,6 +121,12 @@ function index()
     entry({"admin", "services", "mihomo_tuner", "csv_maintain"}, call("action_csv_maintain")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "csv_reset"}, call("action_csv_reset")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "csv_clear_archives"}, call("action_csv_clear_archives")).leaf = true
+    entry({"admin", "services", "mihomo_tuner", "csv_export"}, call("action_csv_export")).leaf = true
+
+    -- LightGBM Model.bin Management APIs
+    entry({"admin", "services", "mihomo_tuner", "model_inspect"}, call("action_model_inspect")).leaf = true
+    entry({"admin", "services", "mihomo_tuner", "model_install_url"}, call("action_model_install_url")).leaf = true
+    entry({"admin", "services", "mihomo_tuner", "model_restore"}, call("action_model_restore")).leaf = true
 end
 
 function action_run_now()
@@ -537,4 +543,85 @@ end
 
 function action_csv_clear_archives()
     run_csv_cmd("clear_archives")
+end
+
+function action_csv_export()
+    local target = nil
+    local fname = "smart_weight_data.csv"
+    local ctype = "text/csv; charset=utf-8"
+
+    -- Prefer newest cleaned gzip archive if available, else active smart_weight_data.csv
+    local p = io.popen("ls -1t /etc/mihomo_tuner/smart_archives/smart_weight_*.csv.gz 2>/dev/null | head -n 1")
+    if p then
+        local arch = (p:read("*a") or ""):gsub("%s+$", "")
+        p:close()
+        if arch ~= "" then
+            target = arch
+            fname = arch:match("([^/]+)$") or "smart_weight_clean.csv.gz"
+            ctype = "application/gzip"
+        end
+    end
+
+    if not target then
+        local fcheck = io.open("/etc/openclash/smart_weight_data.csv", "rb")
+        if fcheck then
+            fcheck:close()
+            target = "/etc/openclash/smart_weight_data.csv"
+        end
+    end
+
+    if not target then
+        luci.http.status(404, "Not Found")
+        luci.http.prepare_content("text/plain; charset=utf-8")
+        luci.http.write("未找到可导出的 Smart 权重数据文件")
+        return
+    end
+
+    luci.http.header("Content-Disposition", 'attachment; filename="' .. fname .. '"')
+    luci.http.prepare_content(ctype)
+    local f = io.open(target, "rb")
+    if f then
+        while true do
+            local chunk = f:read(65536)
+            if not chunk then break end
+            luci.http.write(chunk)
+        end
+        f:close()
+    end
+end
+
+local function run_model_cmd(cmd_args)
+    luci.http.prepare_content("application/json")
+    local p = io.popen("/bin/sh /usr/share/mihomo_tuner/mt_model_mgr.sh " .. cmd_args .. " 2>/dev/null")
+    local raw = p and p:read("*a") or ""
+    if p then p:close() end
+    local parsed = json.parse(raw)
+    if type(parsed) == "table" then
+        luci.http.write_json(parsed)
+    else
+        luci.http.write_json({ status = "error", message = "LightGBM 模型操作失败" })
+    end
+end
+
+function action_model_inspect()
+    run_model_cmd("inspect")
+end
+
+function action_model_install_url()
+    local url = (luci.http.formvalue("url") or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if not url:match("^https?://[%w%._/:%?&#=%%+%-]+$") then
+        luci.http.prepare_content("application/json")
+        luci.http.write_json({ status = "error", message = "请输入合法的 http:// 或 https:// Model.bin 下载地址" })
+        return
+    end
+    run_model_cmd("install_url " .. shell_quote(url))
+end
+
+function action_model_restore()
+    local backup = (luci.http.formvalue("backup") or ""):gsub("[^%w%._%-]", "")
+    if backup ~= "" then
+        run_model_cmd("restore " .. shell_quote(backup))
+    else
+        run_model_cmd("restore")
+    end
 end

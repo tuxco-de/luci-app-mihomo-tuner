@@ -9,9 +9,10 @@
 ## 核心模块（4 标签页精简架构）
 
 1. **🧠 Smart 策略与联动（`clash`）**
-   - 实时展示 Mihomo 内核版本、运行模式、活跃连接数、LightGBM 模型（`Model.bin`）与权重数据集状态，以及全部 `type: smart` 策略组的当前调度与参数状态。
+   - 实时展示 Mihomo 内核版本、运行模式、活跃连接数、LightGBM 模型（`Model.bin` 树数 / 策略画像 / R² / RMSE）与 `smart_weight_data.csv` 数据质量状态。
    - 支持全局及按 Smart 策略组独立调优 `strategy`（`sticky-sessions` / `round-robin`）、`uselightgbm`、`prefer-asn`、`collectdata`、`tolerance`、`policy-priority`，并支持自动为已优选的 CF 代理节点加权。
-   - 一键刷新 Smart 权重缓存、热重载 Mihomo 配置、精准断开 CF 代理节点旧连接。
+   - **Smart 权重数据治理**：流式 `awk` 剔除 DNS/DoT/DoH、零下载微连接与同秒重复噪声，按天/行数裁剪并在轮转前自动 gzip 归档，防止撞到 Mihomo 100 MB 停写上限。
+   - **专属 LightGBM `Model.bin` 闭环**：内置双目标训练脚本（`ml/train_smart_gbm.py`，单模型决策树自动分叉兼顾「下载加速」吞吐优先与「解锁稳态」可靠粘性）、云端训练 Workflow、路由器端校验/自动备份/URL 热部署与一键回滚。
 
 2. **🎯 漏网流量优化（`match`）**
    - 定时轻量巡检 Mihomo 经过 `MATCH` 兜底规则的域名与公网纯 IP，持久化记录至 `/etc/mihomo_tuner/match_records.json`。
@@ -94,8 +95,22 @@ tar --exclude='.git' --exclude='.DS_Store' -czf - . | ssh root@<router-ip> '
 ```bash
 # 本地运行单测并构建 x86_64 .ipk
 ruby scripts/test-patcher.rb
+bash scripts/test-smart-csv.sh
 ./scripts/build-ipk.sh --arch x86_64
 
 # 推送版本标签自动触发 GitHub Actions 多架构构建并发布 Release
 git tag v2.0.0 && git push origin v2.0.0
+```
+
+### 4. 训练并部署专属双目标 LightGBM `Model.bin`
+```bash
+# 方式 A：本地一键从路由器拉取干净样本 → 双目标训练 → 校验热部署（自动备份原官方模型）
+pip install -r ml/requirements.txt
+./scripts/deploy-model.sh root@<router-ip> --profile dual
+
+# 方式 B：离线手动指定数据集训练（支持 dual / download / unlock / balanced）
+python3 ml/train_smart_gbm.py --input smart_weight_*.csv.gz --output Model.bin --profile dual
+
+# 方式 C：在 GitHub Actions 运行 "Train Personalized Smart Model.bin" 云端训练，
+#         再到 LuCI「Mihomo 优化 → Smart 策略与联动」粘贴模型 URL 一键校验热部署
 ```
