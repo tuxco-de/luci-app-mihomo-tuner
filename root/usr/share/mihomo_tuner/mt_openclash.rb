@@ -45,11 +45,11 @@ rescue StandardError
   { 'hosts' => [], 'fake_ip_domains' => [], 'auto_rules' => [] }
 end
 
-def save_managed_state(hosts, auto_rules)
+def save_managed_state(hosts)
   st = {
     'hosts' => hosts.uniq,
     'fake_ip_domains' => [],
-    'auto_rules' => auto_rules.uniq
+    'auto_rules' => []
   }
   save_yaml_atomic(MANAGED_STATE_FILE, st)
 rescue StandardError
@@ -138,28 +138,6 @@ def resolve_proxy_target(data, requested)
   names.first.to_s
 end
 
-# Check whether a rule near the top of `rules:` is a local/private/LAN rule
-def private_or_lan_rule?(rule_str)
-  parts = rule_str.to_s.strip.split(',', 4)
-  return false if parts.size < 2
-
-  rtype = parts[0].to_s.strip.upcase
-  rval  = parts[1].to_s.strip.downcase
-
-  case rtype
-  when 'RULE-SET'
-    rval.match?(/^(private|lan|local|direct_ip|private_ip|private_domain|lan_ip|lan_domain)/)
-  when 'GEOIP', 'GEOSITE'
-    rval == 'private' || rval == 'lan'
-  when 'IP-CIDR', 'IP-CIDR6'
-    rval.start_with?('127.', '10.', '172.16.', '192.168.', '169.254.', '100.64.', '224.', '::1', 'fc00:', 'fd00:', 'fe80:')
-  when 'DOMAIN-SUFFIX', 'DOMAIN'
-    %w[lan local localhost localdomain home.arpa].include?(rval)
-  else
-    false
-  end
-end
-
 cmd = ARGV[0]
 
 case cmd
@@ -205,14 +183,13 @@ when 'inspect_smart'
   end
 
 when 'patch'
-  yaml_path       = ARGV[1]
-  opt_v4          = ARGV[2].to_s.strip
-  opt_v6          = ARGV[3].to_s.strip
-  sync_hosts      = ARGV[4].to_s == '1'
-  hosts_file      = ARGV[5]
-  smart_file      = ARGV[6]
-  auto_rules_file = ARGV[7]
-  match_cfg_str   = ARGV[8].to_s.strip # format: "enable|target|auto_direct"
+  yaml_path     = ARGV[1]
+  opt_v4        = ARGV[2].to_s.strip
+  opt_v6        = ARGV[3].to_s.strip
+  sync_hosts    = ARGV[4].to_s == '1'
+  hosts_file    = ARGV[5]
+  smart_file    = ARGV[6]
+  match_cfg_str = ARGV[7].to_s.strip # format: "enable|target|auto_direct"
 
   unless yaml_path && File.exist?(yaml_path)
     warn "YAML not found: #{yaml_path}"
@@ -236,21 +213,6 @@ when 'patch'
   ips << opt_v4 unless opt_v4.empty?
   ips << opt_v6 unless opt_v6.empty?
 
-  # Build valid targets set from current subscription (prevents reload failure on subscription switch)
-  valid_targets = { 'DIRECT' => true, 'REJECT' => true, 'REJECT-DROP' => true, 'PASS' => true, 'GLOBAL' => true }
-  if data['proxy-groups'].is_a?(Array)
-    data['proxy-groups'].each do |g|
-      next unless g.is_a?(Hash)
-      gn = g['name'].to_s.strip
-      valid_targets[gn] = true unless gn.empty?
-    end
-  end
-  collect_all_proxies(yaml_path, data).each do |p|
-    next unless p.is_a?(Hash)
-    pn = p['name'].to_s.strip
-    valid_targets[pn] = true unless pn.empty?
-  end
-
   # 1. Patch hosts & dns.use-hosts ONLY for Clash CF proxy node domains
   data['dns'] = {} unless data['dns'].is_a?(Hash)
   data['hosts'] = {} unless data['hosts'].is_a?(Hash)
@@ -266,7 +228,7 @@ when 'patch'
     end
   end
 
-  # 2. Clean legacy cf_* entries & manage auto_rules + MATCH-Guard dynamic providers
+  # 2. Clean legacy cf_* & removed auto_rules entries, then manage MATCH-Guard dynamic providers
   data['rule-providers'] = {} unless data['rule-providers'].is_a?(Hash)
   data['rules'] = [] unless data['rules'].is_a?(Array)
 
@@ -289,40 +251,6 @@ when 'patch'
   if data['dns']['fake-ip-filter'].is_a?(Array)
     data['dns']['fake-ip-filter'].reject! { |x| x.to_s.strip == 'RULE-SET,cf_optimal_direct,real-ip' }
     prev_fake.each { |d| data['dns']['fake-ip-filter'].reject! { |x| x.to_s.strip.downcase == d } }
-  end
-
-  # Insert custom automated rules right after leading private/LAN rules (works for RULE-SET/GEOIP/GEOSITE/IP-CIDR)
-  insert_idx = 0
-  data['rules'].each_with_index do |r, idx|
-    break if idx >= 25
-    insert_idx = idx + 1 if private_or_lan_rule?(r)
-  end
-
-  new_managed_auto_rules = []
-  skipped_auto_rules = 0
-  read_lines(auto_rules_file).each do |line|
-    parts = line.split("\t", -1)
-    next if parts.size < 3
-    rtype  = parts[0].to_s.strip.upcase
-    rval   = parts[1].to_s.strip
-    target = parts[2].to_s.strip
-    nores  = parts[3].to_s.strip == '1'
-    next if rtype.empty? || rval.empty? || target.empty?
-
-    unless valid_targets[target]
-      skipped_auto_rules += 1
-      next
-    end
-
-    rule_str = "#{rtype},#{rval},#{target}"
-    if nores && (rtype == 'IP-CIDR' || rtype == 'IP-CIDR6' || rtype == 'GEOIP')
-      rule_str += ',no-resolve'
-    end
-    next if new_managed_auto_rules.include?(rule_str)
-    data['rules'].reject! { |r| r.to_s.strip == rule_str }
-    data['rules'].insert(insert_idx, rule_str)
-    insert_idx += 1
-    new_managed_auto_rules << rule_str
   end
 
   # Mount dynamic MATCH-Guard rule-providers right BEFORE final MATCH rule
@@ -457,8 +385,8 @@ when 'patch'
   end
 
   save_yaml_atomic(yaml_path, data)
-  save_managed_state(new_managed_hosts, new_managed_auto_rules)
-  puts "patched cf_node_hosts=#{new_managed_hosts.size} rules=#{new_managed_auto_rules.size} skipped_rules=#{skipped_auto_rules} smart=#{smart_patched} match_guard=#{mg_enable && !mg_target.empty? ? 1 : 0} match_target=#{mg_target}"
+  save_managed_state(new_managed_hosts)
+  puts "patched cf_node_hosts=#{new_managed_hosts.size} smart=#{smart_patched} match_guard=#{mg_enable && !mg_target.empty? ? 1 : 0} match_target=#{mg_target}"
 
 else
   warn "Usage: #{$PROGRAM_NAME} {discover <yaml>|inspect_smart <yaml>|patch ...}"

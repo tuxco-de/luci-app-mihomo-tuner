@@ -223,55 +223,6 @@ local function cmd_close_conns(args)
     }))
 end
 
-local function cmd_live_hosts()
-    local code, raw = api_request("GET", "/connections")
-    if code ~= 200 then
-        io.write(json.stringify({ status = "error", hosts = {}, message = "无法连接 OpenClash API" }))
-        return
-    end
-    local data = json.parse(raw)
-    local agg = {}
-    if type(data) == "table" and type(data.connections) == "table" then
-        for _, c in ipairs(data.connections) do
-            local meta = c.metadata or {}
-            local host = (meta.host or ""):lower()
-            if host ~= "" and host:find("%.") and not host:match("^%d+%.%d+%.%d+%.%d+$") then
-                local e = agg[host]
-                if not e then
-                    e = {
-                        host = host,
-                        count = 0,
-                        download = 0,
-                        upload = 0,
-                        rule = c.rule or "",
-                        rule_payload = c.rulePayload or "",
-                        chain = (c.chains and #c.chains > 0) and table.concat(c.chains, " ← ") or ""
-                    }
-                    agg[host] = e
-                end
-                e.count = e.count + 1
-                e.download = e.download + (c.download or 0)
-                e.upload = e.upload + (c.upload or 0)
-            end
-        end
-    end
-
-    local list = {}
-    for _, e in pairs(agg) do list[#list + 1] = e end
-    table.sort(list, function(a, b)
-        if (a.download + a.upload) ~= (b.download + b.upload) then
-            return (a.download + a.upload) > (b.download + b.upload)
-        end
-        return a.count > b.count
-    end)
-
-    local limited = {}
-    for idx = 1, math.min(#list, 40) do
-        limited[idx] = list[idx]
-    end
-    io.write(json.stringify({ status = "ok", hosts = limited }))
-end
-
 local function inspect_smart_yaml(yaml_path)
     local map = {}
     if not yaml_path then return map end
@@ -357,7 +308,7 @@ local function cmd_status()
         end
     end
 
-    -- Fetch live rule hit counts for custom auto_rules and MATCH guard
+    -- Fetch live rule hit counts for MATCH guard
     local rule_hits = {}
     if oc_running then
         local rcode, rraw = api_request("GET", "/rules")
@@ -365,11 +316,6 @@ local function cmd_status()
             local rdata = json.parse(rraw)
             if rdata and type(rdata.rules) == "table" then
                 local interesting = { ["mt_match_proxy"] = true, ["mt_match_proxy_ip"] = true }
-                uci:foreach(CONF, "auto_rule", function(s)
-                    if s.value and s.value ~= "" then
-                        interesting[s.value:lower()] = true
-                    end
-                end)
                 for _, r in ipairs(rdata.rules) do
                     local pl = tostring(r.payload or "")
                     if interesting[pl:lower()] then
@@ -423,7 +369,6 @@ local function cmd_status()
         oc_sync_hosts = uci:get(CONF, "config", "oc_sync_hosts") or "1",
         oc_close_conns = uci:get(CONF, "config", "oc_close_conns") or "1",
         smart_enable = uci:get(CONF, "config", "smart_enable") or "0",
-        auto_rules_enable = uci:get(CONF, "config", "auto_rules_enable") or "1",
         match_guard_enable = uci:get(CONF, "config", "match_guard_enable") or "1",
         lgbm_model = {
             exists = (model_mb ~= nil),
@@ -447,11 +392,9 @@ elseif action == "flush_smart" then
     cmd_flush_smart()
 elseif action == "close_conns" then
     cmd_close_conns(arg)
-elseif action == "live_hosts" then
-    cmd_live_hosts()
 elseif action == "status" then
     cmd_status()
 else
-    io.stderr:write("Usage: mt_openclash.lua {reload_config <yaml>|flush_smart|close_conns [...]|live_hosts|status}\n")
+    io.stderr:write("Usage: mt_openclash.lua {reload_config <yaml>|flush_smart|close_conns [...]|status}\n")
     os.exit(1)
 end

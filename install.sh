@@ -40,6 +40,8 @@ rm -rf \
     /usr/lib/lua/luci/model/cbi/cf_speedtest_rules.lua \
     /usr/lib/lua/luci/model/cbi/cf_speedtest_sniff.lua \
     /usr/lib/lua/luci/model/cbi/cf_speedtest_hosts.lua \
+    /usr/lib/lua/luci/model/cbi/mihomo_tuner_rules.lua \
+    /usr/lib/lua/luci/view/mihomo_tuner/rules_panel.htm \
     /usr/lib/lua/luci/view/cf_speedtest \
     /usr/share/luci/menu.d/luci-app-cf-speedtest.json \
     /usr/share/rpcd/acl.d/luci-app-cf-speedtest.json \

@@ -160,8 +160,8 @@ Maintainer: ${PKG_MAINTAINER:-Veegn}
 Architecture: ${OPKG_ARCH}
 Installed-Size: ${INSTALLED_SIZE}
 Description: OpenWrt/iStoreOS Mihomo (Meta Smart) non-intrusive tuning suite (${CFST_DESC}).
- Features Smart policy tuning, MATCH fallback traffic auto-probing & zero-downtime dynamic rule hot-reload,
- automated top-priority routing rules, and Cloudflare CDN proxy-node IP optimization.
+ Features Smart policy tuning, LightGBM dataset denoising/rotation & Model.bin management,
+ MATCH fallback traffic auto-probing & zero-downtime dynamic rule hot-reload, and Cloudflare CDN proxy-node IP optimization.
 EOF
 
 cat > "${CTRL_DIR}/conffiles" <<'EOF'

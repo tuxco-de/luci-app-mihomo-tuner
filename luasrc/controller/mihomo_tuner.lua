@@ -87,8 +87,7 @@ function index()
     entry({"admin", "services", "mihomo_tuner"}, alias("admin", "services", "mihomo_tuner", "clash"), _("Mihomo 优化"), 65).dependent = true
     entry({"admin", "services", "mihomo_tuner", "clash"}, cbi("mihomo_tuner_clash"), _("Smart 策略与联动"), 10).leaf = true
     entry({"admin", "services", "mihomo_tuner", "match"}, cbi("mihomo_tuner_match"), _("漏网流量优化"), 20).leaf = true
-    entry({"admin", "services", "mihomo_tuner", "rules"}, cbi("mihomo_tuner_rules"), _("自动化规则"), 30).leaf = true
-    entry({"admin", "services", "mihomo_tuner", "cf"}, cbi("mihomo_tuner_cf"), _("CF 节点优选"), 40).leaf = true
+    entry({"admin", "services", "mihomo_tuner", "cf"}, cbi("mihomo_tuner_cf"), _("CF 节点优选"), 30).leaf = true
 
     -- CF Proxy Node SpeedTest APIs
     entry({"admin", "services", "mihomo_tuner", "run_now"}, call("action_run_now")).leaf = true
@@ -106,8 +105,6 @@ function index()
     entry({"admin", "services", "mihomo_tuner", "oc_sync"}, call("action_oc_sync")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "oc_close_conns"}, call("action_oc_close_conns")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "oc_flush_smart"}, call("action_oc_flush_smart")).leaf = true
-    entry({"admin", "services", "mihomo_tuner", "oc_live_hosts"}, call("action_oc_live_hosts")).leaf = true
-    entry({"admin", "services", "mihomo_tuner", "oc_quick_rule"}, call("action_oc_quick_rule")).leaf = true
 
     -- MATCH Guard APIs
     entry({"admin", "services", "mihomo_tuner", "match_status"}, call("action_match_status")).leaf = true
@@ -365,67 +362,6 @@ function action_oc_flush_smart()
             message = "刷新 Smart 缓存失败，请确认 OpenClash 正在运行"
         })
     end
-end
-
-function action_oc_live_hosts()
-    luci.http.prepare_content("application/json")
-    local p = io.popen("/usr/bin/lua /usr/share/mihomo_tuner/mt_openclash.lua live_hosts 2>/dev/null")
-    local raw = p and p:read("*a") or ""
-    if p then p:close() end
-    local parsed = json.parse(raw)
-    if type(parsed) == "table" then
-        luci.http.write_json(parsed)
-    else
-        luci.http.write_json({ status = "error", hosts = {}, message = "无法读取活跃连接" })
-    end
-end
-
-function action_oc_quick_rule()
-    luci.http.prepare_content("application/json")
-    local rtype = (luci.http.formvalue("rule_type") or "DOMAIN-SUFFIX"):upper()
-    local val = (luci.http.formvalue("value") or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    local target = (luci.http.formvalue("target") or "DIRECT"):gsub("^%s+", ""):gsub("%s+$", "")
-    local comment = (luci.http.formvalue("comment") or ""):gsub("[\r\n]", "")
-
-    local allowed = {
-        ["DOMAIN"] = true, ["DOMAIN-SUFFIX"] = true, ["DOMAIN-KEYWORD"] = true,
-        ["IP-CIDR"] = true, ["IP-CIDR6"] = true, ["DST-PORT"] = true
-    }
-    if not allowed[rtype] then
-        luci.http.write_json({ status = "error", message = "不支持的规则类型" })
-        return
-    end
-    if val == "" or val:find("[,%s\r\n]") or target == "" or target:find("[\r\n,]") then
-        luci.http.write_json({ status = "error", message = "规则值或目标策略包含非法字符" })
-        return
-    end
-
-    local u = require "luci.model.uci".cursor()
-    local dup = false
-    u:foreach("mihomo_tuner", "auto_rule", function(s)
-        if (s.rule_type or ""):upper() == rtype and (s.value or ""):lower() == val:lower() then
-            dup = true
-        end
-    end)
-    if dup then
-        luci.http.write_json({ status = "error", message = "已存在相同的自动化规则：" .. rtype .. "," .. val })
-        return
-    end
-
-    local sec = u:add("mihomo_tuner", "auto_rule")
-    u:set("mihomo_tuner", sec, "enabled", "1")
-    u:set("mihomo_tuner", sec, "rule_type", rtype)
-    u:set("mihomo_tuner", sec, "value", val)
-    u:set("mihomo_tuner", sec, "target", target)
-    u:set("mihomo_tuner", sec, "no_resolve", "1")
-    u:set("mihomo_tuner", sec, "comment", comment ~= "" and comment or "快捷添加")
-    u:commit("mihomo_tuner")
-
-    sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_sync >/dev/null 2>&1 &")
-    luci.http.write_json({
-        status = "ok",
-        message = "已添加规则 " .. rtype .. "," .. val .. "," .. target .. " 并触发 Mihomo 热重载！"
-    })
 end
 
 function action_match_status()

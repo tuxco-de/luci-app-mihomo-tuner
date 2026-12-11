@@ -84,18 +84,15 @@ Dir.mktmpdir do |dir|
   smart_out = run_patcher(env, 'inspect_smart', sub_path)
   assert(smart_out.include?("Smart-Auto\t\ttrue\t\t\t100\t\t(?i)hk|jp"), "inspect_smart unexpected output: #{smart_out.inspect}")
 
-  # Test 3: patch with stale target fallback, private rule ordering, Smart override, legacy cleanup, no YAML aliases
+  # Test 3: patch with stale target fallback, Smart override, legacy cleanup, no YAML aliases
   hosts_file = File.join(dir, 'hosts.txt')
   smart_file = File.join(dir, 'smart.txt')
-  rules_file = File.join(dir, 'rules.txt')
 
   File.write(hosts_file, "node1.cf-provider.example\nnode2.cf-inline.example\n")
   File.write(smart_file, "*\tsticky-sessions\t1\t0\t1\t80\tHK:1.2\tCF-Inline-1:1.15\n")
-  File.write(rules_file, "DOMAIN-SUFFIX\tstale.test\tNonExistentGroup\t1\nDOMAIN-SUFFIX\tvalid.test\tGlobal-Proxy\t1\n")
 
-  patch_out = run_patcher(env, 'patch', sub_path, '104.18.10.10', '2606:4700::1', '1', hosts_file, smart_file, rules_file, '1|🚀 节点选择|1')
+  patch_out = run_patcher(env, 'patch', sub_path, '104.18.10.10', '2606:4700::1', '1', hosts_file, smart_file, '1|🚀 节点选择|1')
   assert(patch_out.include?('cf_node_hosts=2'), "Expected 2 hosts: #{patch_out}")
-  assert(patch_out.include?('rules=1 skipped_rules=1'), "Expected 1 applied + 1 skipped rule: #{patch_out}")
   assert(patch_out.include?('smart=1'), "Expected 1 smart group patched: #{patch_out}")
   assert(patch_out.include?('match_target=Global-Proxy'), "Expected auto fallback to Global-Proxy: #{patch_out}")
 
@@ -114,10 +111,6 @@ Dir.mktmpdir do |dir|
   assert(d['rule-providers'].key?('mt_match_proxy_ip'), 'mt_match_proxy_ip missing')
   assert(d['rule-providers'].key?('mt_match_direct'), 'mt_match_direct missing')
 
-  # Auto rule inserted right after private rules (index 2)
-  assert(d['rules'].index('DOMAIN-SUFFIX,valid.test,Global-Proxy') == 2, "auto rule wrong index: #{d['rules'].inspect}")
-  assert(!d['rules'].any? { |r| r.include?('NonExistentGroup') }, 'invalid auto rule should be skipped')
-
   # MATCH rules mounted right before MATCH,DIRECT
   match_idx = d['rules'].index('MATCH,DIRECT')
   assert(d['rules'][match_idx - 3] == 'RULE-SET,mt_match_proxy,Global-Proxy', 'mt_match_proxy rule order wrong')
@@ -135,7 +128,7 @@ Dir.mktmpdir do |dir|
   assert(sg['policy-priority'] == 'HK:1.2;CF-Inline-1:1.15', "smart policy-priority mismatch: #{sg['policy-priority']}")
 
   # Test 4: Disabling match_guard cleanly unmounts providers, rules, and empty listeners
-  run_patcher(env, 'patch', sub_path, '104.18.10.10', '', '1', hosts_file, '', '', '0||0')
+  run_patcher(env, 'patch', sub_path, '104.18.10.10', '', '1', hosts_file, '', '0||0')
   d2 = YAML.load_file(sub_path)
   assert(!d2['rule-providers'].key?('mt_match_proxy'), 'mt_match_proxy should be removed when disabled')
   assert(!d2.key?('listeners'), 'empty listeners array should be deleted when disabled')

@@ -210,7 +210,6 @@ body.mt-ui .cbi-section-descr {
 body.mt-ui div[id$="-_clash_dash"] > .cbi-value-title,
 body.mt-ui div[id$="-_gbm_workbench"] > .cbi-value-title,
 body.mt-ui div[id$="-_match_view"] > .cbi-value-title,
-body.mt-ui div[id$="-_rules_panel"] > .cbi-value-title,
 body.mt-ui div[id$="-_overview"] > .cbi-value-title,
 body.mt-ui div[id$="-_log"] > .cbi-value-title {
     display: none !important;
@@ -219,7 +218,6 @@ body.mt-ui div[id$="-_log"] > .cbi-value-title {
 body.mt-ui div[id$="-_clash_dash"] > .cbi-value-field,
 body.mt-ui div[id$="-_gbm_workbench"] > .cbi-value-field,
 body.mt-ui div[id$="-_match_view"] > .cbi-value-field,
-body.mt-ui div[id$="-_rules_panel"] > .cbi-value-field,
 body.mt-ui div[id$="-_overview"] > .cbi-value-field,
 body.mt-ui div[id$="-_log"] > .cbi-value-field {
     width: 100% !important;
@@ -233,7 +231,6 @@ body.mt-ui div[id$="-_log"] > .cbi-value-field {
 body.mt-ui div[id$="-_clash_dash"],
 body.mt-ui div[id$="-_gbm_workbench"],
 body.mt-ui div[id$="-_match_view"],
-body.mt-ui div[id$="-_rules_panel"],
 body.mt-ui div[id$="-_overview"],
 body.mt-ui div[id$="-_log"] {
     padding: 0 !important;
@@ -578,25 +575,21 @@ body.mt-ui .cbi-section input[type="checkbox"] {
     accent-color: var(--mt-primary);
 }
 
-/* Unified CBI Table Sections (smart_policy, auto_rule) */
-body.mt-ui #cbi-mihomo_tuner-smart_policy .cbi-section-node,
-body.mt-ui #cbi-mihomo_tuner-auto_rule .cbi-section-node {
+/* Unified CBI Table Section (smart_policy) */
+body.mt-ui #cbi-mihomo_tuner-smart_policy .cbi-section-node {
     overflow-x: auto;
     border: 1px solid var(--mt-border);
     border-radius: var(--mt-radius-md);
 }
 
-body.mt-ui #cbi-mihomo_tuner-smart_policy .cbi-section-table,
-body.mt-ui #cbi-mihomo_tuner-auto_rule .cbi-section-table {
+body.mt-ui #cbi-mihomo_tuner-smart_policy .cbi-section-table {
     margin: 0 !important;
     border-collapse: collapse !important;
     width: 100%;
 }
 
 body.mt-ui #cbi-mihomo_tuner-smart_policy .cbi-section-table th,
-body.mt-ui #cbi-mihomo_tuner-smart_policy .table .th,
-body.mt-ui #cbi-mihomo_tuner-auto_rule .cbi-section-table th,
-body.mt-ui #cbi-mihomo_tuner-auto_rule .table .th {
+body.mt-ui #cbi-mihomo_tuner-smart_policy .table .th {
     background: var(--mt-surface-alt) !important;
     color: var(--mt-text-muted) !important;
     font-size: 0.84rem !important;
@@ -607,9 +600,7 @@ body.mt-ui #cbi-mihomo_tuner-auto_rule .table .th {
 }
 
 body.mt-ui #cbi-mihomo_tuner-smart_policy .cbi-section-table td,
-body.mt-ui #cbi-mihomo_tuner-smart_policy .table .td,
-body.mt-ui #cbi-mihomo_tuner-auto_rule .cbi-section-table td,
-body.mt-ui #cbi-mihomo_tuner-auto_rule .table .td {
+body.mt-ui #cbi-mihomo_tuner-smart_policy .table .td {
     padding: 11px 12px !important;
     vertical-align: middle !important;
     line-height: 1.5 !important;
@@ -617,9 +608,7 @@ body.mt-ui #cbi-mihomo_tuner-auto_rule .table .td {
 }
 
 body.mt-ui #cbi-mihomo_tuner-smart_policy input[type="text"],
-body.mt-ui #cbi-mihomo_tuner-smart_policy select,
-body.mt-ui #cbi-mihomo_tuner-auto_rule input[type="text"],
-body.mt-ui #cbi-mihomo_tuner-auto_rule select {
+body.mt-ui #cbi-mihomo_tuner-smart_policy select {
     min-width: 115px;
 }
 

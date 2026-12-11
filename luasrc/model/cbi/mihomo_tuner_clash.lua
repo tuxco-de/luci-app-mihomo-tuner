@@ -22,7 +22,7 @@ end
 local m, s, o
 
 m = Map("mihomo_tuner", translate("Mihomo 优化 — Smart 策略与内核联动"),
-    translate("面向 <b>Mihomo Meta Smart</b> 的非侵入式调优控制中心：提供 Smart 策略组调优、LightGBM 权重数据集治理与模型热部署、自动化规则注入及 CF 代理节点优选联动。"))
+    translate("面向 <b>Mihomo Meta Smart</b> 的非侵入式调优控制中心：提供 Smart 策略组调优、LightGBM 权重数据集治理与模型热部署，以及 CF 代理节点优选联动。"))
 
 -- 分组 1：Mihomo 内核与 Smart 策略组总览
 s = m:section(TypedSection, "mihomo_tuner", translate("Mihomo 内核与 Smart 策略总览"))

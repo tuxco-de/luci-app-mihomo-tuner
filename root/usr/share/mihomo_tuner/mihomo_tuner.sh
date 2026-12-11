@@ -1015,14 +1015,14 @@ discover_oc_cf_proxies() {
     mv -f "$tmp_out" "$OC_PROXY_CACHE"
 }
 
-# Build temporary CF proxy node hosts, smart policy, and auto-rules files for Ruby patcher
+# Build temporary CF proxy node hosts and smart policy files for Ruby patcher
 oc_patch_file() {
     local target_yaml="$1"
     local force_refresh="${2:-0}"
     [ -f "$target_yaml" ] && command -v ruby >/dev/null 2>&1 && [ -f "$OC_RB" ] || return 0
 
     config_load "$CONF"
-    local enabled oc_enable oc_sync_hosts test_v6 smart_enable smart_boost_cf smart_cf_weight auto_rules_enable match_guard_en match_target match_auto_dir
+    local enabled oc_enable oc_sync_hosts test_v6 smart_enable smart_boost_cf smart_cf_weight match_guard_en match_target match_auto_dir
     config_get_bool enabled config enabled 0
     config_get_bool oc_enable config oc_enable 1
     config_get_bool oc_sync_hosts config oc_sync_hosts 1
@@ -1030,7 +1030,6 @@ oc_patch_file() {
     config_get_bool smart_enable config smart_enable 0
     config_get_bool smart_boost_cf config smart_boost_cf_nodes 0
     config_get smart_cf_weight config smart_cf_weight "1.15"
-    config_get_bool auto_rules_enable config auto_rules_enable 1
     config_get_bool match_guard_en config match_guard_enable 1
     config_get match_target config match_proxy_target ""
     config_get_bool match_auto_dir config match_auto_direct 0
@@ -1045,10 +1044,8 @@ oc_patch_file() {
 
     local hosts_tmp="/tmp/mt_oc_hosts.$$"
     local smart_tmp="/tmp/mt_oc_smart.$$"
-    local rules_tmp="/tmp/mt_oc_rules.$$"
     : > "$hosts_tmp"
     : > "$smart_tmp"
-    : > "$rules_tmp"
 
     # Discover CF proxy node domains strictly from OpenClash proxies
     if [ "$oc_enable" -eq 1 ] && { [ "$oc_sync_hosts" -eq 1 ] || [ "$smart_boost_cf" -eq 1 ]; }; then
@@ -1104,23 +1101,6 @@ oc_patch_file() {
         config_foreach _collect_smart_cb smart_policy
     fi
 
-    # Collect Automated Custom Rules
-    if [ "$oc_enable" -eq 1 ] && [ "$auto_rules_enable" -eq 1 ]; then
-        _collect_rule_cb() {
-            local s="$1"
-            local r_en r_type r_val r_tgt r_nores
-            config_get_bool r_en "$s" enabled 1
-            [ "$r_en" -eq 1 ] || return
-            config_get r_type "$s" rule_type "DOMAIN-SUFFIX"
-            config_get r_val "$s" value ""
-            config_get r_tgt "$s" target "DIRECT"
-            config_get_bool r_nores "$s" no_resolve 1
-            [ -n "$r_val" ] && [ -n "$r_tgt" ] || return
-            printf '%s\t%s\t%s\t%s\n' "$r_type" "$r_val" "$r_tgt" "$r_nores" >> "$rules_tmp"
-        }
-        config_foreach _collect_rule_cb auto_rule
-    fi
-
     # Ensure MATCH-Guard provider YAML files exist before patching runtime YAML
     local match_cfg_arg="0||0"
     if [ "$oc_enable" -eq 1 ] && [ "$match_guard_en" -eq 1 ]; then
@@ -1133,9 +1113,9 @@ oc_patch_file() {
 
     local patch_res
     patch_res=$(ruby "$OC_RB" patch "$target_yaml" "$opt_v4" "$opt_v6" "$oc_sync_hosts" \
-        "$hosts_tmp" "$smart_tmp" "$rules_tmp" "$match_cfg_arg" 2>&1)
+        "$hosts_tmp" "$smart_tmp" "$match_cfg_arg" 2>&1)
     local rc=$?
-    rm -f "$hosts_tmp" "$smart_tmp" "$rules_tmp"
+    rm -f "$hosts_tmp" "$smart_tmp"
     [ "$rc" -eq 0 ] && printf '%s' "$patch_res"
     return "$rc"
 }
@@ -1472,9 +1452,6 @@ case "$1" in
         ;;
     oc_flush_smart)
         /usr/bin/lua "$OC_LUA" flush_smart
-        ;;
-    oc_live_hosts)
-        /usr/bin/lua "$OC_LUA" live_hosts
         ;;
     match_scan)
         /usr/bin/lua "$MG_LUA" scan "$2"
