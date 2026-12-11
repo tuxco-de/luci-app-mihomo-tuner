@@ -23,6 +23,16 @@ local m, s, o
 m = Map("mihomo_tuner", translate("Mihomo 优化 — MATCH 漏网流量优化"),
     translate("自动监控并记录经过 Mihomo <code>MATCH</code> 兜底规则的域名与公网 IP，自动发起<b>非代理直连</b>与<b>指定代理出口</b>双链路连通性探测（通过独立回环探针兼容黑名单 <code>MATCH,DIRECT</code> 订阅）：将<b>非代理不可访问、但代理可访问</b>的域名和 IP 写入动态规则集（<code>mt_match_proxy.yaml</code> / <code>mt_match_proxy_ip.yaml</code>），并通过 <code>PUT /providers/rules/...</code> 让 Mihomo <b>零断网原地热加载</b>。"))
 
+-- 分组 1：实时漏网记录与动态规则监控面板（前置，打开页面即看状态）
+s = m:section(TypedSection, "mihomo_tuner", translate("漏网流量实时监控与动态规则管理"))
+s.anonymous = true
+s.addremove = false
+
+o = s:option(DummyValue, "_match_view")
+o.rawhtml = true
+o.template = "mihomo_tuner/match_guard"
+
+-- 分组 2：巡检与动态规则策略配置（双列网格）
 s = m:section(TypedSection, "mihomo_tuner", translate("漏网流量巡检与动态规则策略"))
 s.anonymous = true
 s.addremove = false
@@ -40,7 +50,7 @@ o:value("10m", translate("每 10 分钟"))
 o:value("15m", translate("每 15 分钟"))
 o.default = "2m"
 
-o = s:option(Value, "match_proxy_target", translate("动态代理规则目标策略组"), translate("留空则自动识别当前订阅的主代理策略组（更换订阅后自动适配不报错）；规则挂载在 MATCH 之前，绝不干扰已有规则"))
+o = s:option(Value, "match_proxy_target", translate("动态代理规则目标策略组"), translate("留空则自动识别当前订阅的主代理策略组（更换订阅后自动适配不报错）；规则挂载在 MATCH 之前"))
 o:depends("match_guard_enable", "1")
 o:value("", translate("自动识别主代理策略组（推荐）"))
 for _, g in ipairs(get_policy_groups()) do
@@ -57,15 +67,6 @@ o = s:option(Flag, "match_auto_direct", translate("自动将直连可达漏网�
 o:depends("match_guard_enable", "1")
 o.rmempty = false
 o.default = "0"
-
--- 交互式漏网流量捕获与动态规则监控面板
-s = m:section(TypedSection, "mihomo_tuner", translate("已捕获漏网记录与动态规则管理"))
-s.anonymous = true
-s.addremove = false
-
-o = s:option(DummyValue, "_match_view")
-o.rawhtml = true
-o.template = "mihomo_tuner/match_guard"
 
 function m.on_after_commit(self)
     luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh cron >/dev/null 2>&1")

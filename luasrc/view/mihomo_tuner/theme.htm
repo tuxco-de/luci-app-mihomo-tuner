@@ -1,15 +1,36 @@
-<link rel="stylesheet" href="<%=resource%>/mihomo_tuner/tuner.css?v=2.1.0" />
+<link rel="stylesheet" href="<%=resource%>/mihomo_tuner/tuner.css?v=2.2.0" />
 <script type="text/javascript">//<![CDATA[
 (function() {
     if (window.__mtThemeInit) return;
     window.__mtThemeInit = true;
 
+    function enhanceLayout() {
+        if (document.body) {
+            document.body.classList.add("mt-ui");
+        }
+        // Apply 2-column grouped form grid to tabbed CBI containers and multi-field form sections
+        var tabContainers = document.querySelectorAll(".cbi-tabcontainer");
+        for (var i = 0; i < tabContainers.length; i++) {
+            tabContainers[i].classList.add("mt-form-grid");
+        }
+        var nodes = document.querySelectorAll(".cbi-section-node:not(.cbi-section-node-tabbed)");
+        for (var j = 0; j < nodes.length; j++) {
+            var n = nodes[j];
+            if (n.querySelector(".cbi-section-table, .table, .mt-card")) continue;
+            var vals = n.querySelectorAll(":scope > .cbi-value");
+            if (vals.length >= 2) {
+                n.classList.add("mt-form-grid");
+            }
+        }
+    }
+
     if (document.body) {
         document.body.classList.add("mt-ui");
+    }
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", enhanceLayout);
     } else {
-        document.addEventListener("DOMContentLoaded", function() {
-            document.body.classList.add("mt-ui");
-        });
+        enhanceLayout();
     }
 
     window.mtEsc = function(s) {
