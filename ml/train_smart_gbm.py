@@ -551,8 +551,13 @@ def generate_synthetic_demo_df(n_rows: int = 3000, seed: int = 42) -> pd.DataFra
         "geoip_raw": "HK",
         "weight": np.clip(0.55 + 0.70 * quality - 0.3 * loss_rate, 0.05, 1.35),
         "weight_source": "LightGBM",
-        "timestamp": dt.datetime.now().strftime("%Y-%m-%dT%H:%M:%S+08:00"),
     }
+    base_dt = dt.datetime.now()
+    timestamps = [
+        (base_dt - dt.timedelta(seconds=int(i * 180))).strftime("%Y-%m-%dT%H:%M:%S+08:00")
+        for i in range(n_rows)
+    ]
+    data["timestamp"] = timestamps
     return pd.DataFrame(data)
 
 
