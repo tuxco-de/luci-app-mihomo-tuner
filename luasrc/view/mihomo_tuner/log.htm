@@ -1,0 +1,180 @@
+<%+cbi/valueheader%>
+<style type="text/css">
+    .cf-log-toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 10px;
+    }
+    div[id$="-_log"] > .cbi-value-title { display: none !important; }
+    div[id$="-_log"] > .cbi-value-field { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; flex: 1 1 100% !important; display: block !important; }
+    .cf-log-tools-left, .cf-log-tools-right {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .cf-log-filter {
+        padding: 4px 10px;
+        border-radius: 6px;
+        border: 1px solid var(--cf-border, #cbd5e1);
+        background: var(--cf-bg-card, #fff);
+        color: var(--cf-text, #1e293b);
+        font-size: 0.88em;
+        min-width: 180px;
+    }
+    .cf-log-console {
+        background: #181825;
+        color: #cdd6f4;
+        font-family: 'JetBrains Mono', Consolas, Monaco, Menlo, monospace;
+        font-size: 12px;
+        line-height: 1.6;
+        padding: 12px 16px;
+        border-radius: 8px;
+        height: 360px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-all;
+        border: 1px solid #313244;
+        box-shadow: inset 0 2px 6px rgba(0,0,0,0.4);
+        margin: 0;
+    }
+    .cf-l-ts   { color: #6c7086; }
+    .cf-l-ok   { color: #a6e3a1; }
+    .cf-l-warn { color: #f9e2af; }
+    .cf-l-err  { color: #f38ba8; font-weight: 600; }
+    .cf-l-hi   { color: #89b4fa; font-weight: 600; }
+    .cf-l-sec  { color: #cba6f7; font-weight: 700; }
+</style>
+
+<div style="margin-top: 4px; margin-bottom: 14px;">
+    <div class="cf-log-toolbar">
+        <div class="cf-log-tools-left">
+            <input type="text" id="cf_log_filter" class="cf-log-filter" placeholder="🔎 筛选日志关键词..." oninput="cfRenderFilteredLog()" />
+            <span id="cf_log_line_count" style="font-size:0.84em;color:var(--cf-text-muted, #64748b);"></span>
+        </div>
+        <div class="cf-log-tools-right">
+            <label style="font-size: 0.88em; color: var(--cf-text-muted, #64748b); cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; margin: 0;">
+                <input type="checkbox" id="cf_auto_scroll" checked /> 自动滚动最新
+            </label>
+            <button type="button" class="cf-btn cf-btn-ghost" onclick="cfCopyLog()" style="padding: 3px 10px; font-size: 0.85em;">
+                📋 复制日志
+            </button>
+            <button type="button" class="cf-btn cf-btn-ghost" onclick="cfClearLog()" style="padding: 3px 10px; font-size: 0.85em; color: #dc2626;">
+                🗑️ 清空日志
+            </button>
+        </div>
+    </div>
+
+    <pre id="cf_log_box" class="cf-log-console">正在连接日志流...</pre>
+</div>
+
+<script type="text/javascript">//<![CDATA[
+(function() {
+    var logBox = document.getElementById('cf_log_box');
+    var chkAutoScroll = document.getElementById('cf_auto_scroll');
+    var filterInput = document.getElementById('cf_log_filter');
+    var countEl = document.getElementById('cf_log_line_count');
+
+    var lastRawLog = "";
+    var logTimer = null;
+
+    function esc(s) {
+        return String(s == null ? "" : s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;");
+    }
+
+    function colorizeLine(line) {
+        var m = line.match(/^(\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\])(.*)$/);
+        var ts = m ? '<span class="cf-l-ts">' + esc(m[1]) + '</span>' : '';
+        var body = m ? m[2] : line;
+        var cls = '';
+        if (/错误|失败|未通过|拒绝|非法|异常/.test(body)) {
+            cls = 'cf-l-err';
+        } else if (/========/.test(body)) {
+            cls = 'cf-l-sec';
+        } else if (/优选决策生效|优选完成|已生效加速|校验通过|即时生效|新发现/.test(body)) {
+            cls = 'cf-l-ok';
+        } else if (/警告|提示|跳过|未启用|中止|回退/.test(body)) {
+            cls = 'cf-l-warn';
+        } else if (/测速中|正在启动|探测中|候选节点/.test(body)) {
+            cls = 'cf-l-hi';
+        }
+        return ts + (cls ? '<span class="' + cls + '">' + esc(body) + '</span>' : esc(body));
+    }
+
+    window.cfRenderFilteredLog = function() {
+        var kw = (filterInput && filterInput.value || "").trim().toLowerCase();
+        var lines = lastRawLog.split("\n");
+        var out = [];
+        var matched = 0;
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (!kw || line.toLowerCase().indexOf(kw) !== -1) {
+                out.push(colorizeLine(line));
+                if (line.trim() !== "") matched++;
+            }
+        }
+        logBox.innerHTML = out.length > 0 ? out.join("\n") : '<span class="cf-l-ts">未匹配到包含关键词的日志</span>';
+        if (countEl) {
+            countEl.textContent = kw ? ('匹配 ' + matched + ' 行') : ('共 ' + matched + ' 行');
+        }
+        if (chkAutoScroll && chkAutoScroll.checked && !kw) {
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+    };
+
+    function fetchLog() {
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "get_log")%>?t=' + Date.now())
+            .then(function(r) { return r.text(); })
+            .then(function(text) {
+                var norm = text || "暂无测速日志";
+                if (norm !== lastRawLog) {
+                    lastRawLog = norm;
+                    cfRenderFilteredLog();
+                }
+            })
+            .catch(function() {})
+            .finally(function() {
+                var running = window.__cfState && window.__cfState.running;
+                var interval = document.hidden ? 8000 : (running ? 1200 : 3500);
+                logTimer = setTimeout(fetchLog, interval);
+            });
+    }
+
+    window.cfRefreshLogNow = function() {
+        if (logTimer) clearTimeout(logTimer);
+        fetchLog();
+    };
+
+    window.cfCopyLog = function() {
+        if (!lastRawLog) return;
+        if (window.cfCopyText) {
+            window.cfCopyText(lastRawLog);
+        }
+    };
+
+    window.cfClearLog = function() {
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "clear_log")%>', { method: 'POST' })
+            .then(function() {
+                lastRawLog = "[日志已清空]";
+                cfRenderFilteredLog();
+                if (window.cfShowToast) window.cfShowToast('日志已清空', 'info');
+            })
+            .catch(function() {
+                if (window.cfShowToast) window.cfShowToast('清空日志失败', 'err');
+            });
+    };
+
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) cfRefreshLogNow();
+    });
+
+    fetchLog();
+})();
+//]]></script>
+<%+cbi/valuefooter%>

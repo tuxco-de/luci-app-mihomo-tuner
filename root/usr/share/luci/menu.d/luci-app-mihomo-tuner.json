@@ -1,0 +1,44 @@
+{
+    "admin/services/mihomo_tuner": {
+        "title": "Mihomo 优化",
+        "order": 65,
+        "action": {
+            "type": "firstchild"
+        },
+        "depends": {
+            "uci": { "mihomo_tuner": true }
+        }
+    },
+    "admin/services/mihomo_tuner/clash": {
+        "title": "Smart 策略与联动",
+        "order": 10,
+        "action": {
+            "type": "cbi",
+            "path": "mihomo_tuner_clash"
+        }
+    },
+    "admin/services/mihomo_tuner/match": {
+        "title": "漏网流量优化",
+        "order": 20,
+        "action": {
+            "type": "cbi",
+            "path": "mihomo_tuner_match"
+        }
+    },
+    "admin/services/mihomo_tuner/rules": {
+        "title": "自动化规则",
+        "order": 30,
+        "action": {
+            "type": "cbi",
+            "path": "mihomo_tuner_rules"
+        }
+    },
+    "admin/services/mihomo_tuner/cf": {
+        "title": "CF 节点优选",
+        "order": 40,
+        "action": {
+            "type": "cbi",
+            "path": "mihomo_tuner_cf"
+        }
+    }
+}

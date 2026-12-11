@@ -1,0 +1,16 @@
+{
+    "luci-app-mihomo-tuner": {
+        "description": "Grant access to Mihomo Tuner",
+        "read": {
+            "uci": [ "mihomo_tuner" ],
+            "file": {
+                "/var/log/mihomo_tuner.log": [ "read" ],
+                "/etc/hosts": [ "read" ],
+                "/tmp/hosts/mt_cf_optimal": [ "read" ]
+            }
+        },
+        "write": {
+            "uci": [ "mihomo_tuner" ]
+        }
+    }
+}

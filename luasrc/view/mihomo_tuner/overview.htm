@@ -1,0 +1,782 @@
+<%+cbi/valueheader%>
+<style type="text/css">
+    :root {
+        --cf-bg-card: #ffffff;
+        --cf-bg-sub: #f8fafc;
+        --cf-border: #e2e8f0;
+        --cf-text: #1e293b;
+        --cf-text-muted: #64748b;
+        --cf-hover: #f1f5f9;
+        --cf-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --cf-bg-card: rgba(30, 41, 59, 0.65);
+            --cf-bg-sub: rgba(15, 23, 42, 0.55);
+            --cf-border: rgba(148, 163, 184, 0.22);
+            --cf-text: #e2e8f0;
+            --cf-text-muted: #94a3b8;
+            --cf-hover: rgba(51, 65, 85, 0.55);
+            --cf-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+        }
+    }
+    body.dark, body[data-theme="dark"], html[data-darkmode="true"] {
+        --cf-bg-card: rgba(30, 41, 59, 0.65);
+        --cf-bg-sub: rgba(15, 23, 42, 0.55);
+        --cf-border: rgba(148, 163, 184, 0.22);
+        --cf-text: #e2e8f0;
+        --cf-text-muted: #94a3b8;
+        --cf-hover: rgba(51, 65, 85, 0.55);
+        --cf-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    }
+
+    div[id$="-_overview"] > .cbi-value-title { display: none !important; }
+    div[id$="-_overview"] > .cbi-value-field { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; flex: 1 1 100% !important; display: block !important; }
+
+    .cf-dash {
+        background: var(--cf-bg-card);
+        border: 1px solid var(--cf-border);
+        border-radius: 10px;
+        padding: 18px;
+        margin: 6px 0 12px 0;
+        box-shadow: var(--cf-shadow);
+        color: var(--cf-text);
+    }
+    .cf-dash-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid var(--cf-border);
+    }
+    .cf-dash-status {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .cf-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 11px;
+        border-radius: 999px;
+        font-size: 0.86em;
+        font-weight: 600;
+        line-height: 1.4;
+        white-space: nowrap;
+    }
+    .cf-pill-idle { background: rgba(16, 185, 129, 0.14); color: #059669; }
+    .cf-pill-run  { background: rgba(245, 158, 11, 0.18); color: #d97706; }
+    .cf-pill-off  { background: rgba(148, 163, 184, 0.2); color: var(--cf-text-muted); }
+    .cf-pill-info { background: rgba(14, 165, 233, 0.14); color: #0284c7; }
+    .cf-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .cf-dot-pulse { animation: cf-pulse 1.2s infinite; }
+    @keyframes cf-pulse {
+        0% { opacity: 0.35; transform: scale(0.9); }
+        50% { opacity: 1; transform: scale(1.15); }
+        100% { opacity: 0.35; transform: scale(0.9); }
+    }
+
+    .cf-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .cf-btn {
+        border: 1px solid transparent;
+        border-radius: 6px;
+        padding: 6px 14px;
+        font-size: 0.88em;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.15s, transform 0.1s;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+    .cf-btn:hover:not(:disabled) { opacity: 0.9; }
+    .cf-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .cf-btn-primary { background: #2563eb; color: #fff; }
+    .cf-btn-danger  { background: #dc2626; color: #fff; }
+    .cf-btn-ghost   { background: var(--cf-bg-sub); color: var(--cf-text); border-color: var(--cf-border); }
+
+    .cf-stepper {
+        display: none;
+        margin-top: 14px;
+        padding: 12px 14px;
+        background: rgba(245, 158, 11, 0.08);
+        border: 1px solid rgba(245, 158, 11, 0.3);
+        border-radius: 8px;
+    }
+    .cf-steps-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+    }
+    .cf-step {
+        font-size: 0.84em;
+        padding: 2px 10px;
+        border-radius: 999px;
+        background: var(--cf-bg-sub);
+        color: var(--cf-text-muted);
+        border: 1px solid var(--cf-border);
+        white-space: nowrap;
+    }
+    .cf-step.active { background: #f59e0b; color: #fff; border-color: #f59e0b; font-weight: 600; }
+    .cf-step.done   { background: rgba(16, 185, 129, 0.16); color: #059669; border-color: rgba(16, 185, 129, 0.35); }
+    .cf-step-detail { font-size: 0.88em; color: var(--cf-text); font-family: 'JetBrains Mono', Consolas, monospace; }
+
+    .cf-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+    }
+    .cf-metric-card {
+        background: var(--cf-bg-sub);
+        border: 1px solid var(--cf-border);
+        border-radius: 8px;
+        padding: 13px 15px;
+    }
+    .cf-metric-label {
+        font-size: 0.82em;
+        color: var(--cf-text-muted);
+        font-weight: 600;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 6px;
+    }
+    .cf-metric-ip {
+        font-family: 'JetBrains Mono', Consolas, Monaco, monospace;
+        font-size: 1.12em;
+        font-weight: 700;
+        color: #16a34a;
+        word-break: break-all;
+        margin-bottom: 6px;
+    }
+    .cf-badges-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .cf-tag {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 5px;
+        font-size: 0.8em;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .cf-tag-colo  { background: rgba(14, 165, 233, 0.14); color: #0284c7; }
+    .cf-tag-lat   { background: rgba(22, 163, 74, 0.14); color: #15803d; }
+    .cf-tag-spd   { background: rgba(124, 58, 237, 0.14); color: #7c3aed; }
+
+    .cf-subblock {
+        margin-top: 14px;
+        border-top: 1px solid var(--cf-border);
+        padding-top: 12px;
+    }
+    .cf-table-scroll {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border: 1px solid var(--cf-border);
+        border-radius: 8px;
+        margin-top: 10px;
+    }
+    .cf-data-table {
+        width: 100%;
+        min-width: 760px;
+        border-collapse: collapse;
+        font-size: 0.88em;
+    }
+    .cf-data-table th {
+        text-align: left;
+        padding: 10px 13px;
+        background: var(--cf-bg-sub);
+        color: var(--cf-text-muted);
+        border-bottom: 1px solid var(--cf-border);
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    .cf-data-table td {
+        padding: 11px 13px;
+        border-bottom: 1px solid var(--cf-border);
+        vertical-align: middle;
+        white-space: nowrap;
+        line-height: 1.5;
+    }
+    .cf-data-table tbody tr:last-child td { border-bottom: none; }
+    .cf-data-table tr:hover td { background: var(--cf-hover); }
+
+    .cf-toast-container {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        pointer-events: none;
+    }
+    .cf-toast {
+        pointer-events: auto;
+        min-width: 240px;
+        max-width: 420px;
+        padding: 10px 16px;
+        border-radius: 8px;
+        font-size: 0.9em;
+        font-weight: 600;
+        color: #fff;
+        box-shadow: 0 6px 20px rgba(0,0,0,0.2);
+        opacity: 0;
+        transform: translateY(-8px);
+        transition: opacity 0.2s, transform 0.2s;
+    }
+    .cf-toast.show { opacity: 1; transform: translateY(0); }
+    .cf-toast-ok   { background: #16a34a; }
+    .cf-toast-info { background: #0284c7; }
+    .cf-toast-warn { background: #d97706; }
+    .cf-toast-err  { background: #dc2626; }
+</style>
+
+<div id="cf_toast_root" class="cf-toast-container"></div>
+
+<div class="cf-dash" id="cf_overview_dash">
+    <!-- 顶部状态与快捷操作 -->
+    <div class="cf-dash-top">
+        <div class="cf-dash-status">
+            <span id="cf_ov_status_pill" class="cf-pill cf-pill-off">
+                <span class="cf-dot" style="background:#94a3b8;"></span> 检测状态中...
+            </span>
+            <span id="cf_ov_mode_pill" class="cf-pill cf-pill-info" style="display:none;"></span>
+            <span id="cf_ov_nodes_pill" class="cf-pill cf-pill-info" style="display:none;"></span>
+        </div>
+
+        <div class="cf-actions">
+            <button type="button" id="cf_ov_btn_run" class="cf-btn cf-btn-primary" onclick="cfOverviewRun()">
+                ⚡ 立即测速并应用
+            </button>
+            <button type="button" id="cf_ov_btn_stop" class="cf-btn cf-btn-danger" onclick="cfOverviewStop()" style="display:none;">
+                ⏹ 停止测速
+            </button>
+            <button type="button" id="cf_ov_btn_scan" class="cf-btn cf-btn-ghost" onclick="cfDiscoverNodes(this)">
+                🔍 扫描 Clash CF 节点
+            </button>
+            <button type="button" id="cf_ov_btn_apply" class="cf-btn cf-btn-ghost" onclick="cfOverviewApply()">
+                🔄 同步至 OpenClash
+            </button>
+        </div>
+    </div>
+
+    <!-- 运行阶段进度条 -->
+    <div id="cf_ov_stepper" class="cf-stepper">
+        <div class="cf-steps-row">
+            <span class="cf-step" id="cf_step_checking">1. 扫描 Clash 节点</span>
+            <span style="opacity:0.4;">→</span>
+            <span class="cf-step" id="cf_step_testing_v4">2. IPv4 测速</span>
+            <span style="opacity:0.4;">→</span>
+            <span class="cf-step" id="cf_step_testing_v6">3. IPv6 测速</span>
+            <span style="opacity:0.4;">→</span>
+            <span class="cf-step" id="cf_step_applying">4. 同步 Mihomo</span>
+        </div>
+        <div id="cf_ov_step_detail" class="cf-step-detail">正在准备测速...</div>
+    </div>
+
+    <!-- 最优 IP 卡片 -->
+    <div class="cf-cards-grid">
+        <div class="cf-metric-card">
+            <div class="cf-metric-label">
+                <span>当前生效最优 IPv4</span>
+                <button type="button" id="cf_copy_v4_btn" class="cf-btn cf-btn-ghost" style="padding:2px 8px;font-size:0.85em;display:none;" onclick="cfCopyText(window.__cfLastStatus && window.__cfLastStatus.optimal_ip)">📋 复制</button>
+            </div>
+            <div id="cf_ov_v4_body"><span style="color:var(--cf-text-muted);">加载中...</span></div>
+        </div>
+
+        <div class="cf-metric-card">
+            <div class="cf-metric-label">
+                <span>当前生效最优 IPv6</span>
+                <button type="button" id="cf_copy_v6_btn" class="cf-btn cf-btn-ghost" style="padding:2px 8px;font-size:0.85em;display:none;" onclick="cfCopyText(window.__cfLastStatus && window.__cfLastStatus.optimal_ipv6)">📋 复制</button>
+            </div>
+            <div id="cf_ov_v6_body"><span style="color:var(--cf-text-muted);">加载中...</span></div>
+        </div>
+
+        <div class="cf-metric-card">
+            <div class="cf-metric-label">
+                <span>调度与生效范围</span>
+            </div>
+            <div id="cf_ov_meta_body" style="font-size:0.9em;line-height:1.7;">
+                <span style="color:var(--cf-text-muted);">加载中...</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 已自动识别的 Clash Cloudflare 代理节点映射表 -->
+    <div class="cf-subblock">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div style="font-weight:700;font-size:0.94em;">🛰️ 已自动识别并加速的 Clash CF 代理节点</div>
+            <span style="font-size:0.84em;color:var(--cf-text-muted);">仅针对以下代理节点域名注入优选 IP（普通网站分流零干扰）</span>
+        </div>
+        <div class="cf-table-scroll">
+            <table class="cf-data-table">
+                <thead>
+                    <tr>
+                        <th>Clash 节点名称</th>
+                        <th>节点服务器域名</th>
+                        <th>协议</th>
+                        <th>当前映射优选 IP</th>
+                        <th>本地解析实测</th>
+                    </tr>
+                </thead>
+                <tbody id="cf_nodes_tbody">
+                    <tr><td colspan="5" style="text-align:center;color:var(--cf-text-muted);padding:16px;">正在读取已识别的 CF 代理节点...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 可折叠：最近测速候选节点排行（支持一键切换） -->
+    <div id="cf_cand_wrap" class="cf-subblock" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;cursor:pointer;user-select:none;" onclick="cfToggleCandidates()">
+            <div style="font-weight:600;font-size:0.93em;">
+                <span id="cf_cand_arrow">▶</span> 📊 最近测速候选节点排行 <span id="cf_cand_count" style="color:var(--cf-text-muted);font-weight:normal;font-size:0.9em;"></span>
+            </div>
+            <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
+                <button type="button" id="cf_cand_tab_v4" class="cf-btn cf-btn-primary" style="padding:3px 10px;font-size:0.82em;" onclick="cfSwitchCandTab('v4')">IPv4</button>
+                <button type="button" id="cf_cand_tab_v6" class="cf-btn cf-btn-ghost" style="padding:3px 10px;font-size:0.82em;" onclick="cfSwitchCandTab('v6')">IPv6</button>
+            </div>
+        </div>
+        <div id="cf_cand_body" class="cf-table-scroll" style="display:none;">
+            <table class="cf-data-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>节点 IP</th>
+                        <th>机房地区</th>
+                        <th>丢包率</th>
+                        <th>平均延迟</th>
+                        <th>下载带宽</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody id="cf_cand_tbody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script type="text/javascript">//<![CDATA[
+(function() {
+    window.__cfState = window.__cfState || { running: false };
+    window.__cfLastStatus = null;
+
+    var candExpanded = false;
+    var candTab = 'v4';
+    var statusTimer = null;
+
+    var coloMap = {
+        HKG: "中国香港", TPE: "中国台湾", MFM: "中国澳门",
+        NRT: "日本东京", HND: "日本东京", KIX: "日本大阪",
+        ICN: "韩国首尔", SIN: "新加坡", BKK: "泰国曼谷",
+        SJC: "美国圣何塞", SFO: "美国旧金山", LAX: "美国洛杉矶", SEA: "美国西雅图",
+        ORD: "美国芝加哥", DFW: "美国达拉斯", IAD: "美国华盛顿", JFK: "美国纽约",
+        FRA: "德国法兰克福", LHR: "英国伦敦", AMS: "荷兰阿姆斯特丹", CDG: "法国巴黎",
+        SYD: "澳大利亚悉尼", MEL: "澳大利亚墨尔本"
+    };
+
+    var modeLabel = {
+        speed: "🚀 传输速度优先",
+        balance: "⚖️ 智能均衡模式",
+        latency: "⚡ 响应延迟优先"
+    };
+
+    function esc(s) {
+        return String(s == null ? "" : s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    window.cfShowToast = function(msg, type) {
+        var root = document.getElementById('cf_toast_root');
+        if (!root) return;
+        var el = document.createElement('div');
+        el.className = 'cf-toast cf-toast-' + (type || 'info');
+        el.textContent = msg;
+        root.appendChild(el);
+        setTimeout(function() { el.classList.add('show'); }, 10);
+        setTimeout(function() {
+            el.classList.remove('show');
+            setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
+        }, 3200);
+    };
+
+    window.cfCopyText = function(text) {
+        if (!text) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function() {
+                cfShowToast("已复制: " + text, "ok");
+            }).catch(function() { fallbackCopy(text); });
+        } else {
+            fallbackCopy(text);
+        }
+    };
+
+    function fallbackCopy(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+            document.execCommand("copy");
+            cfShowToast("已复制到剪贴板", "ok");
+        } catch (e) {
+            cfShowToast("复制失败，请手动复制", "err");
+        }
+        document.body.removeChild(ta);
+    }
+
+    function renderBadges(colo, lat, speed) {
+        var html = '<div class="cf-badges-row">';
+        if (colo && colo !== '' && colo !== 'N/A') {
+            var cname = coloMap[colo] ? (coloMap[colo] + ' (' + colo + ')') : colo;
+            html += '<span class="cf-tag cf-tag-colo">📍 ' + esc(cname) + '</span>';
+        }
+        if (lat && lat !== '') html += '<span class="cf-tag cf-tag-lat">⚡ ' + esc(lat) + '</span>';
+        if (speed && speed !== '') html += '<span class="cf-tag cf-tag-spd">🚀 ' + esc(speed) + '</span>';
+        html += '</div>';
+        return html;
+    }
+
+    function renderStepper(data) {
+        var box = document.getElementById('cf_ov_stepper');
+        if (!box) return;
+        if (!data.running) { box.style.display = 'none'; return; }
+        box.style.display = 'block';
+        var order = ['checking', 'testing_v4', 'testing_v6', 'applying'];
+        var curIdx = order.indexOf(data.phase);
+        for (var i = 0; i < order.length; i++) {
+            var el = document.getElementById('cf_step_' + order[i]);
+            if (!el) continue;
+            el.className = 'cf-step' + (i < curIdx ? ' done' : (i === curIdx ? ' active' : ''));
+            el.style.opacity = (order[i] === 'testing_v6' && data.test_ipv6 !== '1') ? '0.45' : '1';
+        }
+        var det = document.getElementById('cf_ov_step_detail');
+        if (det) det.textContent = data.phase_detail || '测速任务执行中，实时进度见下方日志...';
+    }
+
+    function renderProxyNodes(data) {
+        var tbody = document.getElementById('cf_nodes_tbody');
+        if (!tbody) return;
+        var nodes = data.proxy_nodes || [];
+        if (nodes.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--cf-text-muted);padding:16px;">未发现 Cloudflare 代理节点，请点击上方「🔍 扫描 Clash CF 节点」。</td></tr>';
+            return;
+        }
+        var ipTxt = '';
+        if (data.enabled !== '1') {
+            ipTxt = '<span style="color:var(--cf-text-muted);">服务已停用</span>';
+        } else {
+            if (data.optimal_ip) ipTxt += '<div style="font-family:monospace;font-weight:700;color:#16a34a;">' + esc(data.optimal_ip) + '</div>';
+            if (data.test_ipv6 === '1' && data.optimal_ipv6) ipTxt += '<div style="font-family:monospace;font-size:0.86em;color:#16a34a;">' + esc(data.optimal_ipv6) + '</div>';
+            if (!ipTxt) ipTxt = '<span style="color:#d97706;">待测速</span>';
+        }
+        var html = '';
+        for (var i = 0; i < nodes.length; i++) {
+            var n = nodes[i];
+            html += '<tr>' +
+                '<td><b>' + esc(n.name) + '</b></td>' +
+                '<td><code>' + esc(n.server) + '</code></td>' +
+                '<td><span class="cf-tag cf-tag-colo">' + esc(n.type || 'proxy') + '</span></td>' +
+                '<td>' + ipTxt + '</td>' +
+                '<td>' +
+                    '<button type="button" class="cf-btn cf-btn-ghost" style="padding:3px 9px;font-size:0.82em;" data-dom="' + esc(n.server) + '" onclick="cfVerifyNodeDns(this)">🧪 验证</button>' +
+                    '<span class="cf-node-dns-res" style="margin-left:8px;font-size:0.84em;"></span>' +
+                '</td>' +
+            '</tr>';
+        }
+        tbody.innerHTML = html;
+    }
+
+    function renderCandidates(data) {
+        var wrap = document.getElementById('cf_cand_wrap');
+        var list4 = data.candidates_v4 || [];
+        var list6 = data.candidates_v6 || [];
+        if (list4.length === 0 && list6.length === 0) { wrap.style.display = 'none'; return; }
+        wrap.style.display = 'block';
+        document.getElementById('cf_cand_count').textContent = '(IPv4: ' + list4.length + ' / IPv6: ' + list6.length + ')';
+
+        if (candTab === 'v6' && list6.length === 0 && list4.length > 0) candTab = 'v4';
+        document.getElementById('cf_cand_tab_v4').className = 'cf-btn ' + (candTab === 'v4' ? 'cf-btn-primary' : 'cf-btn-ghost');
+        document.getElementById('cf_cand_tab_v6').className = 'cf-btn ' + (candTab === 'v6' ? 'cf-btn-primary' : 'cf-btn-ghost');
+
+        var list = (candTab === 'v6') ? list6 : list4;
+        var curIp = (candTab === 'v6') ? data.optimal_ipv6 : data.optimal_ip;
+        var tbody = document.getElementById('cf_cand_tbody');
+        if (!tbody) return;
+
+        if (list.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--cf-text-muted);padding:14px;">暂无该协议栈测速记录</td></tr>';
+            return;
+        }
+
+        var rows = '';
+        for (var i = 0; i < list.length; i++) {
+            var item = list[i];
+            var isCur = (item.ip === curIp);
+            var cname = (item.colo && coloMap[item.colo]) ? (coloMap[item.colo] + ' (' + item.colo + ')') : (item.colo || 'N/A');
+            rows += '<tr>' +
+                '<td>' + (i + 1) + '</td>' +
+                '<td style="font-family:monospace;font-weight:600;">' + esc(item.ip) + (isCur ? ' <span class="cf-tag cf-tag-lat">当前生效</span>' : '') + '</td>' +
+                '<td>' + esc(cname) + '</td>' +
+                '<td>' + esc(item.loss) + '</td>' +
+                '<td>' + esc(item.latency) + ' ms</td>' +
+                '<td style="font-weight:600;color:#7c3aed;">' + esc(item.speed) + ' MB/s</td>' +
+                '<td>' + (isCur
+                    ? '<span style="color:var(--cf-text-muted);font-size:0.85em;">已选用</span>'
+                    : '<button type="button" class="cf-btn cf-btn-ghost" style="padding:3px 9px;font-size:0.82em;" data-fam="' + esc(candTab) + '" data-ip="' + esc(item.ip) + '" data-colo="' + esc(item.colo) + '" data-lat="' + esc(item.latency) + '" data-spd="' + esc(item.speed) + '" onclick="cfPinCandidate(this)">设为当前 IP</button>'
+                ) + '</td>' +
+            '</tr>';
+        }
+        tbody.innerHTML = rows;
+    }
+
+    function renderOverview(data) {
+        window.__cfLastStatus = data;
+        window.__cfState.running = !!data.running;
+
+        var pill = document.getElementById('cf_ov_status_pill');
+        var btnRun = document.getElementById('cf_ov_btn_run');
+        var btnStop = document.getElementById('cf_ov_btn_stop');
+        var btnScan = document.getElementById('cf_ov_btn_scan');
+
+        if (data.running) {
+            pill.className = 'cf-pill cf-pill-run';
+            pill.innerHTML = '<span class="cf-dot cf-dot-pulse" style="background:#f59e0b;"></span> 测速进行中';
+            btnRun.style.display = 'none';
+            btnStop.style.display = 'inline-flex';
+            btnScan.disabled = true;
+        } else if (data.enabled === '1') {
+            pill.className = 'cf-pill cf-pill-idle';
+            pill.innerHTML = '<span class="cf-dot" style="background:#10b981;"></span> 节点优选已启用 · 空闲';
+            btnRun.style.display = 'inline-flex';
+            btnRun.disabled = false;
+            btnRun.textContent = '⚡ 立即测速并应用';
+            btnStop.style.display = 'none';
+            btnScan.disabled = false;
+        } else {
+            pill.className = 'cf-pill cf-pill-off';
+            pill.innerHTML = '<span class="cf-dot" style="background:#94a3b8;"></span> 节点优选已停用';
+            btnRun.style.display = 'inline-flex';
+            btnRun.disabled = false;
+            btnRun.textContent = '⚡ 立即测速并应用';
+            btnStop.style.display = 'none';
+            btnScan.disabled = false;
+        }
+
+        var modePill = document.getElementById('cf_ov_mode_pill');
+        modePill.style.display = 'inline-flex';
+        modePill.textContent = modeLabel[data.opt_mode] || data.opt_mode;
+
+        var nodes = data.proxy_nodes || [];
+        var nodesPill = document.getElementById('cf_ov_nodes_pill');
+        nodesPill.style.display = 'inline-flex';
+        nodesPill.textContent = '生效 Clash CF 节点: ' + nodes.length + ' 个';
+
+        var v4Body = document.getElementById('cf_ov_v4_body');
+        var v4Copy = document.getElementById('cf_copy_v4_btn');
+        if (data.optimal_ip) {
+            v4Body.innerHTML = '<div class="cf-metric-ip">' + esc(data.optimal_ip) + '</div>' +
+                renderBadges(data.optimal_colo, data.optimal_latency, data.optimal_speed);
+            v4Copy.style.display = 'inline-flex';
+        } else {
+            v4Body.innerHTML = '<div style="color:#d97706;font-weight:600;padding:4px 0;">尚未测速生成</div>';
+            v4Copy.style.display = 'none';
+        }
+
+        var v6Body = document.getElementById('cf_ov_v6_body');
+        var v6Copy = document.getElementById('cf_copy_v6_btn');
+        if (data.test_ipv6 !== '1') {
+            v6Body.innerHTML = '<div style="color:var(--cf-text-muted);font-weight:600;padding:4px 0;">未开启 IPv6 优选</div>';
+            v6Copy.style.display = 'none';
+        } else if (data.optimal_ipv6) {
+            v6Body.innerHTML = '<div class="cf-metric-ip" style="font-size:0.98em;">' + esc(data.optimal_ipv6) + '</div>' +
+                renderBadges(data.optimal_ipv6_colo, data.optimal_ipv6_latency, data.optimal_ipv6_speed);
+            v6Copy.style.display = 'inline-flex';
+        } else {
+            v6Body.innerHTML = '<div style="color:var(--cf-text-muted);font-weight:600;padding:4px 0;">暂无最优 IPv6</div>';
+            v6Copy.style.display = 'none';
+        }
+
+        var cronTxt = (data.cron_enable === '1') ? ('已启用 (' + esc(data.cron_period) + ')') : '未启用';
+        document.getElementById('cf_ov_meta_body').innerHTML =
+            '<div>更新时间：<b>' + esc(data.last_run || '未运行') + '</b></div>' +
+            '<div>定时测速：<b>' + cronTxt + '</b></div>' +
+            '<div>生效模式：<b>仅 Clash CF 代理节点</b></div>';
+
+        renderStepper(data);
+        renderProxyNodes(data);
+        renderCandidates(data);
+    }
+
+    function pollStatus() {
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "status")%>?t=' + Date.now())
+            .then(function(r) { return r.json(); })
+            .then(renderOverview)
+            .catch(function() {})
+            .finally(function() {
+                var interval = document.hidden ? 8000 : (window.__cfState.running ? 1500 : 4000);
+                statusTimer = setTimeout(pollStatus, interval);
+            });
+    }
+
+    window.cfRefreshOverviewNow = function() {
+        if (statusTimer) clearTimeout(statusTimer);
+        pollStatus();
+    };
+
+    window.cfOverviewRun = function() {
+        var btn = document.getElementById('cf_ov_btn_run');
+        btn.disabled = true;
+        btn.textContent = '⏳ 正在启动...';
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "run_now")%>', { method: 'POST' })
+            .then(function(r) { return r.json(); })
+            .then(function() {
+                cfShowToast('测速任务已启动，可在下方查看实时日志', 'info');
+                cfRefreshOverviewNow();
+                if (window.cfRefreshLogNow) window.cfRefreshLogNow();
+            })
+            .catch(function() {
+                btn.disabled = false;
+                btn.textContent = '⚡ 立即测速并应用';
+                cfShowToast('启动测速失败', 'err');
+            });
+    };
+
+    window.cfOverviewStop = function() {
+        var btn = document.getElementById('cf_ov_btn_stop');
+        btn.disabled = true;
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "stop_now")%>', { method: 'POST' })
+            .then(function() {
+                btn.disabled = false;
+                cfShowToast('已中止当前测速任务', 'warn');
+                cfRefreshOverviewNow();
+            })
+            .catch(function() { btn.disabled = false; });
+    };
+
+    window.cfDiscoverNodes = function(btn) {
+        var orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '⏳ 扫描中...';
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "discover_nodes")%>', { method: 'POST' })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                btn.disabled = false;
+                btn.textContent = orig;
+                cfShowToast(res.message || '扫描完成', res.status === 'ok' ? 'ok' : 'warn');
+                cfRefreshOverviewNow();
+                if (window.cfRefreshLogNow) window.cfRefreshLogNow();
+            })
+            .catch(function() {
+                btn.disabled = false;
+                btn.textContent = orig;
+                cfShowToast('扫描失败', 'err');
+            });
+    };
+
+    window.cfOverviewApply = function() {
+        var btn = document.getElementById('cf_ov_btn_apply');
+        btn.disabled = true;
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "reload_dns")%>', { method: 'POST' })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                btn.disabled = false;
+                cfShowToast(res.message || '已同步', res.status === 'ok' ? 'ok' : 'err');
+                if (window.cfRefreshLogNow) window.cfRefreshLogNow();
+            })
+            .catch(function() {
+                btn.disabled = false;
+                cfShowToast('同步失败', 'err');
+            });
+    };
+
+    window.cfVerifyNodeDns = function(btn) {
+        var dom = btn.getAttribute('data-dom');
+        var resEl = btn.parentNode.querySelector('.cf-node-dns-res');
+        btn.disabled = true;
+        btn.textContent = '⏳';
+        var fd = new FormData();
+        fd.append('domain', dom);
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "query_dns")%>', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                btn.disabled = false;
+                btn.textContent = '🧪 验证';
+                if (res.status === 'ok' && res.ips && res.ips.length > 0) {
+                    var hit = window.__cfLastStatus && (res.ips.indexOf(window.__cfLastStatus.optimal_ip) !== -1 || res.ips.indexOf(window.__cfLastStatus.optimal_ipv6) !== -1);
+                    resEl.innerHTML = hit
+                        ? '<span style="color:#16a34a;font-weight:600;">✅ 命中 (' + esc(res.ips.join(', ')) + ')</span>'
+                        : '<span style="color:#d97706;">⚠️ ' + esc(res.ips.join(', ')) + '</span>';
+                } else {
+                    resEl.innerHTML = '<span style="color:#dc2626;">❌ 解析失败</span>';
+                }
+            })
+            .catch(function() {
+                btn.disabled = false;
+                btn.textContent = '🧪 验证';
+            });
+    };
+
+    window.cfToggleCandidates = function() {
+        candExpanded = !candExpanded;
+        document.getElementById('cf_cand_body').style.display = candExpanded ? 'block' : 'none';
+        document.getElementById('cf_cand_arrow').textContent = candExpanded ? '▼' : '▶';
+    };
+
+    window.cfSwitchCandTab = function(tab) {
+        candTab = tab;
+        if (!candExpanded) cfToggleCandidates();
+        if (window.__cfLastStatus) renderCandidates(window.__cfLastStatus);
+    };
+
+    window.cfPinCandidate = function(btn) {
+        var fd = new FormData();
+        fd.append('family', btn.getAttribute('data-fam'));
+        fd.append('ip', btn.getAttribute('data-ip'));
+        fd.append('colo', btn.getAttribute('data-colo') || '');
+        fd.append('latency', btn.getAttribute('data-lat') || '');
+        fd.append('speed', btn.getAttribute('data-spd') || '');
+        btn.disabled = true;
+        btn.textContent = '切换中...';
+
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "pin_ip")%>', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                cfShowToast(res.message || '已切换节点', res.status === 'ok' ? 'ok' : 'err');
+                cfRefreshOverviewNow();
+                if (window.cfRefreshLogNow) window.cfRefreshLogNow();
+            })
+            .catch(function() {
+                btn.disabled = false;
+                btn.textContent = '设为当前 IP';
+                cfShowToast('切换失败', 'err');
+            });
+    };
+
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) cfRefreshOverviewNow();
+    });
+
+    pollStatus();
+})();
+//]]></script>
+<%+cbi/valuefooter%>
