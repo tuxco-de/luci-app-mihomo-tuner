@@ -1,259 +1,55 @@
 <%+cbi/valueheader%>
-<style type="text/css">
-    :root {
-        --cf-bg-card: #ffffff;
-        --cf-bg-sub: #f8fafc;
-        --cf-border: #e2e8f0;
-        --cf-text: #1e293b;
-        --cf-text-muted: #64748b;
-        --cf-hover: #f1f5f9;
-        --cf-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
-    }
-    @media (prefers-color-scheme: dark) {
-        :root {
-            --cf-bg-card: rgba(30, 41, 59, 0.65);
-            --cf-bg-sub: rgba(15, 23, 42, 0.55);
-            --cf-border: rgba(148, 163, 184, 0.22);
-            --cf-text: #e2e8f0;
-            --cf-text-muted: #94a3b8;
-            --cf-hover: rgba(51, 65, 85, 0.55);
-            --cf-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
-        }
-    }
-    body.dark, body[data-theme="dark"], html[data-darkmode="true"] {
-        --cf-bg-card: rgba(30, 41, 59, 0.65);
-        --cf-bg-sub: rgba(15, 23, 42, 0.55);
-        --cf-border: rgba(148, 163, 184, 0.22);
-        --cf-text: #e2e8f0;
-        --cf-text-muted: #94a3b8;
-        --cf-hover: rgba(51, 65, 85, 0.55);
-        --cf-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
-    }
+<%+mihomo_tuner/theme%>
 
-    .mg-wrap {
-        background: var(--cf-bg-card);
-        color: var(--cf-text);
-        border: 1px solid var(--cf-border);
-        border-radius: 10px;
-        padding: 16px 18px;
-        margin: 6px 0 14px 0;
-        box-shadow: var(--cf-shadow);
-    }
-    div[id$="-_match_view"] > .cbi-value-title { display: none !important; }
-    div[id$="-_match_view"] > .cbi-value-field { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; flex: 1 1 100% !important; display: block !important; }
-    .mg-top {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px;
-        padding-bottom: 12px;
-        border-bottom: 1px solid var(--cf-border);
-    }
-    .mg-pills, .mg-actions {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-    .mg-pill {
-        display: inline-flex;
-        align-items: center;
-        padding: 3px 10px;
-        border-radius: 999px;
-        font-size: 0.84em;
-        font-weight: 600;
-        white-space: nowrap;
-        line-height: 1.35;
-    }
-    .mg-pill-ok   { background: rgba(16, 185, 129, 0.16); color: #059669; }
-    .mg-pill-info { background: rgba(14, 165, 233, 0.16); color: #0284c7; }
-    .mg-pill-warn { background: rgba(245, 158, 11, 0.16); color: #d97706; }
-    .mg-pill-purp { background: rgba(124, 58, 237, 0.16); color: #7c3aed; }
-    .mg-pill-off  { background: rgba(148, 163, 184, 0.2); color: var(--cf-text-muted); }
-
-    .mg-btn {
-        border: 1px solid transparent;
-        border-radius: 6px;
-        padding: 5px 12px;
-        font-size: 0.86em;
-        font-weight: 600;
-        cursor: pointer;
-        white-space: nowrap;
-        flex-shrink: 0;
-        line-height: 1.35;
-    }
-    .mg-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .mg-btn-primary { background: #2563eb; color: #fff; }
-    .mg-btn-ghost   { background: var(--cf-bg-sub); color: var(--cf-text); border-color: var(--cf-border); }
-    .mg-btn-danger  { background: rgba(220, 38, 38, 0.12); color: #dc2626; border-color: rgba(220, 38, 38, 0.3); }
-    .mg-btn-sm      { padding: 4px 9px; font-size: 0.82em; }
-
-    .mg-stats {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-        gap: 10px;
-        margin-top: 12px;
-    }
-    .mg-stat-card {
-        background: var(--cf-bg-sub);
-        border: 1px solid var(--cf-border);
-        border-radius: 8px;
-        padding: 10px 13px;
-    }
-    .mg-stat-label { font-size: 0.8em; color: var(--cf-text-muted); font-weight: 600; }
-    .mg-stat-num   { font-size: 1.3em; font-weight: 700; margin-top: 3px; }
-
-    .mg-filter-bar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin-top: 14px;
-        margin-bottom: 10px;
-    }
-    .mg-input, .mg-select {
-        padding: 5px 10px;
-        border-radius: 6px;
-        border: 1px solid var(--cf-border);
-        background: var(--cf-bg-sub);
-        color: var(--cf-text);
-        font-size: 0.86em;
-    }
-
-    .mg-table-scroll {
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        border: 1px solid var(--cf-border);
-        border-radius: 8px;
-    }
-    .mg-table {
-        width: 100%;
-        min-width: 900px;
-        border-collapse: collapse;
-        font-size: 0.88em;
-    }
-    .mg-table th {
-        text-align: left;
-        padding: 11px 14px;
-        background: var(--cf-bg-sub);
-        color: var(--cf-text-muted);
-        border-bottom: 1px solid var(--cf-border);
-        font-weight: 600;
-        white-space: nowrap;
-    }
-    .mg-table td {
-        padding: 12px 14px;
-        border-bottom: 1px solid var(--cf-border);
-        vertical-align: middle;
-        line-height: 1.55;
-    }
-    .mg-table tbody tr:last-child td { border-bottom: none; }
-    .mg-table tr:hover td { background: var(--cf-hover); }
-    .mg-cell-sub {
-        display: block;
-        margin-top: 3px;
-        font-size: 0.84em;
-        color: var(--cf-text-muted);
-        white-space: nowrap;
-    }
-    .mg-probe-line {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        white-space: nowrap;
-        font-size: 0.92em;
-    }
-    .mg-act-row {
-        display: inline-flex;
-        align-items: center;
-        flex-wrap: nowrap;
-        gap: 5px;
-    }
-
-    .mg-toast-root {
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        z-index: 99999;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        pointer-events: none;
-    }
-    .mg-toast {
-        pointer-events: auto;
-        min-width: 240px;
-        max-width: 420px;
-        padding: 10px 16px;
-        border-radius: 8px;
-        font-size: 0.9em;
-        font-weight: 600;
-        color: #fff;
-        box-shadow: 0 6px 20px rgba(0,0,0,0.2);
-        opacity: 0;
-        transform: translateY(-8px);
-        transition: opacity 0.2s, transform 0.2s;
-    }
-    .mg-toast.show { opacity: 1; transform: translateY(0); }
-    .mg-toast-ok   { background: #16a34a; }
-    .mg-toast-info { background: #0284c7; }
-    .mg-toast-warn { background: #d97706; }
-    .mg-toast-err  { background: #dc2626; }
-</style>
-
-<div id="mg_toast_root" class="mg-toast-root"></div>
-
-<div class="mg-wrap">
-    <div class="mg-top">
-        <div class="mg-pills">
-            <span id="mg_rp_proxy_pill" class="mg-pill mg-pill-off">动态代理规则集检测中...</span>
-            <span id="mg_rp_ip_pill" class="mg-pill mg-pill-off" style="display:none;"></span>
-            <span id="mg_match_hits_pill" class="mg-pill mg-pill-warn" style="display:none;"></span>
+<div class="mt-card">
+    <div class="mt-card-header">
+        <div class="mt-pills">
+            <span id="mg_rp_proxy_pill" class="mt-pill mt-pill-muted">动态代理规则集检测中...</span>
+            <span id="mg_rp_ip_pill" class="mt-pill mt-pill-muted" style="display:none;"></span>
+            <span id="mg_match_hits_pill" class="mt-pill mt-pill-warn" style="display:none;"></span>
         </div>
-        <div class="mg-actions">
-            <button type="button" class="mg-btn mg-btn-primary" onclick="mgScanNow(this, false)">
+        <div class="mt-actions">
+            <button type="button" class="mt-btn mt-btn-primary" onclick="mgScanNow(this, false)">
                 🔍 立即采集并双链路探测
             </button>
-            <button type="button" class="mg-btn mg-btn-ghost" onclick="mgScanNow(this, true)">
+            <button type="button" class="mt-btn mt-btn-ghost" onclick="mgScanNow(this, true)">
                 🔁 复测全部
             </button>
-            <button type="button" class="mg-btn mg-btn-ghost" onclick="mgRefresh(true)">
+            <button type="button" class="mt-btn mt-btn-ghost" onclick="mgRefresh(true)">
                 🔄 刷新
             </button>
-            <button type="button" class="mg-btn mg-btn-danger" onclick="mgClear(this, 'non_proxy')">
+            <button type="button" class="mt-btn mt-btn-danger" onclick="mgClear(this, 'non_proxy')">
                 🧹 清理非代理记录
             </button>
         </div>
     </div>
 
-    <div class="mg-stats">
-        <div class="mg-stat-card">
-            <div class="mg-stat-label">已入动态代理规则（域名）</div>
-            <div class="mg-stat-num" id="mg_st_proxy_dom" style="color:#7c3aed;">0</div>
+    <div class="mt-grid-sm">
+        <div class="mt-tile">
+            <div class="mt-tile-label">已入动态代理规则（域名）</div>
+            <div class="mt-tile-num" id="mg_st_proxy_dom" style="color:var(--mt-purple);">0</div>
         </div>
-        <div class="mg-stat-card">
-            <div class="mg-stat-label">已入动态代理规则（纯 IP）</div>
-            <div class="mg-stat-num" id="mg_st_proxy_ip" style="color:#2563eb;">0</div>
+        <div class="mt-tile">
+            <div class="mt-tile-label">已入动态代理规则（纯 IP）</div>
+            <div class="mt-tile-num" id="mg_st_proxy_ip" style="color:var(--mt-primary);">0</div>
         </div>
-        <div class="mg-stat-card">
-            <div class="mg-stat-label">非代理直连可达（域名）</div>
-            <div class="mg-stat-num" id="mg_st_direct_dom" style="color:#16a34a;">0</div>
+        <div class="mt-tile">
+            <div class="mt-tile-label">非代理直连可达（域名）</div>
+            <div class="mt-tile-num" id="mg_st_direct_dom" style="color:var(--mt-success);">0</div>
         </div>
-        <div class="mg-stat-card">
-            <div class="mg-stat-label">累计记录（域名 / IP）</div>
-            <div class="mg-stat-num" id="mg_st_total">0 / 0</div>
+        <div class="mt-tile">
+            <div class="mt-tile-label">累计记录（域名 / IP）</div>
+            <div class="mt-tile-num" id="mg_st_total">0 / 0</div>
         </div>
     </div>
 
-    <div class="mg-filter-bar">
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" id="mg_tab_domain" class="mg-btn mg-btn-primary" onclick="mgSwitchTab('domain')">🌐 漏网域名</button>
-            <button type="button" id="mg_tab_ip" class="mg-btn mg-btn-ghost" onclick="mgSwitchTab('ip')">📡 漏网纯 IP</button>
+    <div class="mt-toolbar">
+        <div class="mt-actions">
+            <button type="button" id="mg_tab_domain" class="mt-btn mt-btn-primary" onclick="mgSwitchTab('domain')">🌐 漏网域名</button>
+            <button type="button" id="mg_tab_ip" class="mt-btn mt-btn-ghost" onclick="mgSwitchTab('ip')">📡 漏网纯 IP</button>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <select id="mg_status_filter" class="mg-select" onchange="mgRenderTable()">
+        <div class="mt-actions">
+            <select id="mg_status_filter" class="mt-select" onchange="mgRenderTable()">
                 <option value="all">全部状态</option>
                 <option value="proxy_only">🛡️ 仅需代理（已入动态规则）</option>
                 <option value="direct_ok">🟢 非代理直连可达</option>
@@ -261,23 +57,23 @@
                 <option value="unreachable">⚪ 双链路不可达</option>
                 <option value="ignored">🙈 已忽略</option>
             </select>
-            <input type="text" id="mg_search" class="mg-input" placeholder="🔎 搜索域名 / IP..." oninput="mgRenderTable()" />
+            <input type="text" id="mg_search" class="mt-input" placeholder="🔎 搜索域名 / IP..." oninput="mgRenderTable()" />
         </div>
     </div>
 
-    <div class="mg-table-scroll">
-        <table class="mg-table">
+    <div class="mt-table-wrap">
+        <table class="mt-table" style="min-width:900px;">
             <thead>
                 <tr>
-                    <th style="min-width: 210px;">漏网目标</th>
-                    <th style="min-width: 105px;">命中 / 端口</th>
-                    <th style="min-width: 165px;">双链路实测（直连 vs 代理）</th>
-                    <th style="min-width: 155px;">动态规则状态</th>
-                    <th style="min-width: 245px;">快捷干预（零断网热生效）</th>
+                    <th style="min-width:210px;">漏网目标</th>
+                    <th style="min-width:105px;">命中 / 端口</th>
+                    <th style="min-width:165px;">双链路实测（直连 vs 代理）</th>
+                    <th style="min-width:155px;">动态规则状态</th>
+                    <th style="min-width:255px;">快捷干预（零断网热生效）</th>
                 </tr>
             </thead>
             <tbody id="mg_tbody">
-                <tr><td colspan="5" style="text-align:center;color:var(--cf-text-muted);padding:24px;">正在加载漏网流量记录...</td></tr>
+                <tr><td colspan="5" style="text-align:center;color:var(--mt-text-muted);padding:24px;">正在加载漏网流量记录...</td></tr>
             </tbody>
         </table>
     </div>
@@ -285,55 +81,35 @@
 
 <script type="text/javascript">//<![CDATA[
 (function() {
+    var esc = window.mtEsc;
+    var showToast = window.mtToast;
     var curTab = "domain";
     var curData = null;
-
-    function esc(s) {
-        return String(s == null ? "" : s)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-    }
-
-    function showToast(msg, type) {
-        var root = document.getElementById("mg_toast_root");
-        if (!root) return;
-        var el = document.createElement("div");
-        el.className = "mg-toast mg-toast-" + (type || "info");
-        el.textContent = msg;
-        root.appendChild(el);
-        setTimeout(function() { el.classList.add("show"); }, 10);
-        setTimeout(function() {
-            el.classList.remove("show");
-            setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
-        }, 3200);
-    }
 
     function renderStatusBadge(item) {
         var lockIcon = item.locked ? " 🔒" : "";
         if (item.action === "proxy") {
-            return '<span class="mg-pill mg-pill-purp">🛡️ 动态代理规则' + lockIcon + '</span>';
+            return '<span class="mt-pill mt-pill-purple">🛡️ 动态代理规则' + lockIcon + '</span>';
         }
         if (item.action === "direct") {
-            return '<span class="mg-pill mg-pill-ok">⚡ 动态直连规则' + lockIcon + '</span>';
+            return '<span class="mt-pill mt-pill-ok">⚡ 动态直连规则' + lockIcon + '</span>';
         }
         if (item.status === "direct_ok") {
-            return '<span class="mg-pill mg-pill-ok">🟢 直连可达</span>';
+            return '<span class="mt-pill mt-pill-ok">🟢 直连可达</span>';
         }
         if (item.status === "pending") {
-            return '<span class="mg-pill mg-pill-warn">⏳ 待双链路探测</span>';
+            return '<span class="mt-pill mt-pill-warn">⏳ 待双链路探测</span>';
         }
         if (item.status === "ignored") {
-            return '<span class="mg-pill mg-pill-off">🙈 已忽略</span>';
+            return '<span class="mt-pill mt-pill-muted">🙈 已忽略</span>';
         }
-        return '<span class="mg-pill mg-pill-off">⚪ 均不可达</span>';
+        return '<span class="mt-pill mt-pill-muted">⚪ 均不可达</span>';
     }
 
     window.mgSwitchTab = function(tab) {
         curTab = tab;
-        document.getElementById("mg_tab_domain").className = "mg-btn " + (tab === "domain" ? "mg-btn-primary" : "mg-btn-ghost");
-        document.getElementById("mg_tab_ip").className = "mg-btn " + (tab === "ip" ? "mg-btn-primary" : "mg-btn-ghost");
+        document.getElementById("mg_tab_domain").className = "mt-btn " + (tab === "domain" ? "mt-btn-primary" : "mt-btn-ghost");
+        document.getElementById("mg_tab_ip").className = "mt-btn " + (tab === "ip" ? "mt-btn-primary" : "mt-btn-ghost");
         mgRenderTable();
     };
 
@@ -354,7 +130,7 @@
         }
 
         if (filtered.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--cf-text-muted);padding:22px;">暂无匹配的漏网记录，可点击上方「立即采集并双链路探测」。</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--mt-text-muted);padding:22px;">暂无匹配的漏网记录，可点击上方「立即采集并双链路探测」。</td></tr>';
             return;
         }
 
@@ -364,35 +140,35 @@
             var portsTxt = (item.ports && item.ports.length > 0) ? item.ports.join(",") : "-";
             var probeTxt = "";
             if (item.status === "pending") {
-                probeTxt = '<span style="color:var(--cf-text-muted);white-space:nowrap;">尚未探测</span>';
+                probeTxt = '<span style="color:var(--mt-text-muted);white-space:nowrap;">尚未探测</span>';
             } else if (curTab === "ip") {
-                probeTxt = '<div class="mg-probe-line">直连: ' + (item.direct_ok ? '<b style="color:#16a34a;">可达</b>' : '<b style="color:#dc2626;">不可达</b>') + '</div>' +
-                    '<div class="mg-probe-line">代理: ' + (item.proxy_ok ? '<b style="color:#16a34a;">可达</b>' : '<b style="color:#dc2626;">不可达</b>') + '</div>';
+                probeTxt = '<div class="mt-probe-line">直连: ' + (item.direct_ok ? '<b style="color:var(--mt-success);">可达</b>' : '<b style="color:var(--mt-danger);">不可达</b>') + '</div>' +
+                    '<div class="mt-probe-line">代理: ' + (item.proxy_ok ? '<b style="color:var(--mt-success);">可达</b>' : '<b style="color:var(--mt-danger);">不可达</b>') + '</div>';
             } else {
                 var dOk = item.direct_code >= 100;
                 var pOk = item.proxy_code >= 100 && item.proxy_code !== 407;
-                probeTxt = '<div class="mg-probe-line">直连: ' + (dOk ? ('<b style="color:#16a34a;">HTTP ' + item.direct_code + '</b>') : '<b style="color:#dc2626;">不可达</b>') + '</div>' +
-                    '<div class="mg-probe-line">代理: ' + (pOk ? ('<b style="color:#16a34a;">HTTP ' + item.proxy_code + '</b>') : '<b style="color:#dc2626;">不可达</b>') + '</div>';
+                probeTxt = '<div class="mt-probe-line">直连: ' + (dOk ? ('<b style="color:var(--mt-success);">HTTP ' + item.direct_code + '</b>') : '<b style="color:var(--mt-danger);">不可达</b>') + '</div>' +
+                    '<div class="mt-probe-line">代理: ' + (pOk ? ('<b style="color:var(--mt-success);">HTTP ' + item.proxy_code + '</b>') : '<b style="color:var(--mt-danger);">不可达</b>') + '</div>';
             }
 
             var subMeta = (curTab === "domain" && item.last_ip)
-                ? ('<span class="mg-cell-sub" style="font-family:monospace;">' + esc(item.last_ip) + ' · ' + esc(item.last_seen) + '</span>')
-                : ('<span class="mg-cell-sub">最近: ' + esc(item.last_seen) + '</span>');
+                ? ('<span class="mt-cell-sub" style="font-family:var(--mt-mono);">' + esc(item.last_ip) + ' · ' + esc(item.last_seen) + '</span>')
+                : ('<span class="mt-cell-sub">最近: ' + esc(item.last_seen) + '</span>');
 
-            var probeTime = item.last_probe ? ('<span class="mg-cell-sub">' + esc(item.last_probe) + '</span>') : '';
+            var probeTime = item.last_probe ? ('<span class="mt-cell-sub">' + esc(item.last_probe) + '</span>') : '';
 
             html += '<tr>' +
-                '<td><code style="font-weight:700;font-size:0.95em;word-break:break-word;">' + esc(item.key) + '</code>' + subMeta + '</td>' +
-                '<td style="white-space:nowrap;"><b>' + (item.hits || 0) + '</b> 次<span class="mg-cell-sub">端口: ' + esc(portsTxt) + '</span></td>' +
+                '<td><code style="font-weight:700;word-break:break-word;">' + esc(item.key) + '</code>' + subMeta + '</td>' +
+                '<td style="white-space:nowrap;"><b>' + (item.hits || 0) + '</b> 次<span class="mt-cell-sub">端口: ' + esc(portsTxt) + '</span></td>' +
                 '<td>' + probeTxt + '</td>' +
                 '<td style="white-space:nowrap;">' + renderStatusBadge(item) + probeTime + '</td>' +
                 '<td style="white-space:nowrap;">' +
-                    '<div class="mg-act-row">' +
-                        '<button type="button" class="mg-btn mg-btn-ghost mg-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'proxy\')">🛡️ 代理</button>' +
-                        (curTab === "domain" ? '<button type="button" class="mg-btn mg-btn-ghost mg-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'direct\')">⚡ 直连</button>' : '') +
-                        '<button type="button" class="mg-btn mg-btn-ghost mg-btn-sm" data-k="' + esc(item.key) + '" onclick="mgProbeOne(this)">🧪 复测</button>' +
-                        '<button type="button" class="mg-btn mg-btn-ghost mg-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'ignore\')">忽略</button>' +
-                        '<button type="button" class="mg-btn mg-btn-danger mg-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'delete\')">删</button>' +
+                    '<div class="mt-row-actions">' +
+                        '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'proxy\')">🛡️ 代理</button>' +
+                        (curTab === "domain" ? '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'direct\')">⚡ 直连</button>' : '') +
+                        '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgProbeOne(this)">🧪 复测</button>' +
+                        '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'ignore\')">忽略</button>' +
+                        '<button type="button" class="mt-btn mt-btn-danger mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'delete\')">删</button>' +
                     '</div>' +
                 '</td>' +
             '</tr>';
@@ -418,10 +194,10 @@
             var ph = (pr.hits && pr.hits.mt_match_proxy) || 0;
             var tgtTxt = pr.proxy_target ? (" → " + pr.proxy_target) : "";
             var probeTxt = pr.probe_listener ? " · 独立探针" : "";
-            pPill.className = "mg-pill mg-pill-ok";
+            pPill.className = "mt-pill mt-pill-ok";
             pPill.textContent = "🟢 mt_match_proxy" + tgtTxt + " (" + (pr.proxy_count || 0) + " 规则 · 命中 " + ph + " 次" + probeTxt + ")";
         } else {
-            pPill.className = "mg-pill mg-pill-warn";
+            pPill.className = "mt-pill mt-pill-warn";
             pPill.textContent = "⚠️ 动态规则集未挂载（请保存并应用）";
         }
 
@@ -429,7 +205,7 @@
         if (pr.ip_active) {
             var ih = (pr.hits && pr.hits.mt_match_proxy_ip) || 0;
             ipPill.style.display = "inline-flex";
-            ipPill.className = "mg-pill mg-pill-info";
+            ipPill.className = "mt-pill mt-pill-info";
             ipPill.textContent = "IP 规则集: " + (pr.ip_count || 0) + " 条 · 命中 " + ih + " 次";
         } else {
             ipPill.style.display = "none";

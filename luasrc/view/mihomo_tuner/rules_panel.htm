@@ -1,189 +1,55 @@
 <%+cbi/valueheader%>
-<style type="text/css">
-    :root {
-        --cf-bg-card: #ffffff;
-        --cf-bg-sub: #f8fafc;
-        --cf-border: #e2e8f0;
-        --cf-text: #1e293b;
-        --cf-text-muted: #64748b;
-        --cf-hover: #f1f5f9;
-    }
-    @media (prefers-color-scheme: dark) {
-        :root {
-            --cf-bg-card: rgba(30, 41, 59, 0.65);
-            --cf-bg-sub: rgba(15, 23, 42, 0.55);
-            --cf-border: rgba(148, 163, 184, 0.22);
-            --cf-text: #e2e8f0;
-            --cf-text-muted: #94a3b8;
-            --cf-hover: rgba(51, 65, 85, 0.55);
-        }
-    }
-    body.dark, body[data-theme="dark"], html[data-darkmode="true"] {
-        --cf-bg-card: rgba(30, 41, 59, 0.65);
-        --cf-bg-sub: rgba(15, 23, 42, 0.55);
-        --cf-border: rgba(148, 163, 184, 0.22);
-        --cf-text: #e2e8f0;
-        --cf-text-muted: #94a3b8;
-        --cf-hover: rgba(51, 65, 85, 0.55);
-    }
+<%+mihomo_tuner/theme%>
 
-    .cr-bar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin: 4px 0 10px 0;
-    }
-    .cr-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .cr-btn {
-        border: 1px solid transparent;
-        border-radius: 6px;
-        padding: 6px 13px;
-        font-size: 0.88em;
-        font-weight: 600;
-        cursor: pointer;
-    }
-    .cr-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .cr-btn-primary { background: #2563eb; color: #fff; }
-    .cr-btn-success { background: #16a34a; color: #fff; }
-    .cr-btn-ghost   { background: var(--cf-bg-sub); color: var(--cf-text); border-color: var(--cf-border); }
-
-    .cr-input, .cr-select {
-        padding: 5px 10px;
-        border-radius: 6px;
-        border: 1px solid var(--cf-border);
-        background: var(--cf-bg-card);
-        color: var(--cf-text);
-        font-size: 0.86em;
-    }
-
-    .cr-live-box {
-        display: none;
-        margin-top: 10px;
-        padding: 12px 14px;
-        border: 1px solid var(--cf-border);
-        border-radius: 8px;
-        background: var(--cf-bg-sub);
-        color: var(--cf-text);
-    }
-    .cr-live-table {
-        width: 100%;
-        min-width: 860px;
-        border-collapse: collapse;
-        font-size: 0.87em;
-        margin-top: 8px;
-    }
-    .cr-live-table th {
-        text-align: left;
-        padding: 10px 12px;
-        color: var(--cf-text-muted);
-        border-bottom: 1px solid var(--cf-border);
-        white-space: nowrap;
-        font-weight: 600;
-    }
-    .cr-live-table td {
-        padding: 11px 12px;
-        border-bottom: 1px solid var(--cf-border);
-        vertical-align: middle;
-        line-height: 1.5;
-    }
-    .cr-live-table tr:hover td { background: var(--cf-hover); }
-
-    /* Polish native LuCI CBI auto_rule tblsection */
-    #cbi-mihomo_tuner-auto_rule .cbi-section-node { overflow-x: auto; }
-    #cbi-mihomo_tuner-auto_rule .cbi-section-table th,
-    #cbi-mihomo_tuner-auto_rule .table .th { white-space: nowrap; padding: 10px 10px !important; }
-    #cbi-mihomo_tuner-auto_rule .cbi-section-table td,
-    #cbi-mihomo_tuner-auto_rule .table .td { padding: 10px 10px !important; vertical-align: middle !important; line-height: 1.5; }
-    #cbi-mihomo_tuner-auto_rule input[type="text"],
-    #cbi-mihomo_tuner-auto_rule select { min-width: 120px; }
-
-    .cr-toast-root {
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        z-index: 99999;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        pointer-events: none;
-    }
-    .cr-toast {
-        pointer-events: auto;
-        min-width: 220px;
-        max-width: 400px;
-        padding: 10px 16px;
-        border-radius: 8px;
-        font-size: 0.9em;
-        font-weight: 600;
-        color: #fff;
-        box-shadow: 0 6px 20px rgba(0,0,0,0.2);
-        opacity: 0;
-        transform: translateY(-8px);
-        transition: opacity 0.2s, transform 0.2s;
-    }
-    .cr-toast.show { opacity: 1; transform: translateY(0); }
-    .cr-toast-ok   { background: #16a34a; }
-    .cr-toast-info { background: #0284c7; }
-    .cr-toast-err  { background: #dc2626; }
-</style>
-
-<div id="cr_toast_root" class="cr-toast-root"></div>
-
-<div class="cr-bar">
-    <div class="cr-btns">
-        <button type="button" class="cr-btn cr-btn-primary" onclick="crToggleLiveHosts(this)">
-            📡 从活跃连接一键建规则
-        </button>
-        <button type="button" class="cr-btn cr-btn-ghost" onclick="crSyncRules(this)">
-            🔄 立即热重载规则
-        </button>
-        <span id="cr_hits_summary" style="font-size:0.86em;color:var(--cf-text-muted);"></span>
-    </div>
-    <div>
-        <input type="text" id="cr_rule_filter" class="cr-input" placeholder="🔎 筛选下方规则列表..." oninput="crFilterRules()" />
-    </div>
-</div>
-
-<div id="cr_live_box" class="cr-live-box">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-        <div style="font-weight:700;font-size:0.92em;">📡 当前 Mihomo 活跃连接域名（按流量排行 Top 40）</div>
-        <div style="display:flex;gap:8px;align-items:center;">
-            <input type="text" id="cr_live_search" class="cr-input" placeholder="筛选连接域名..." oninput="crRenderLiveTable()" />
-            <button type="button" class="cr-btn cr-btn-ghost" style="padding:4px 10px;font-size:0.84em;" onclick="crFetchLiveHosts()">🔄 刷新</button>
+<div class="mt-card">
+    <div class="mt-toolbar" style="margin-top:4px;">
+        <div class="mt-actions">
+            <button type="button" class="mt-btn mt-btn-primary" onclick="crToggleLiveHosts()">
+                📡 从活跃连接一键建规则
+            </button>
+            <button type="button" class="mt-btn mt-btn-ghost" onclick="crSyncRules(this)">
+                🔄 立即热重载规则
+            </button>
+            <span id="cr_hits_summary" class="mt-section-sub"></span>
+        </div>
+        <div>
+            <input type="text" id="cr_rule_filter" class="mt-input" placeholder="🔎 筛选下方规则列表..." oninput="crFilterRules()" />
         </div>
     </div>
-    <div style="overflow-x:auto;max-height:340px;overflow-y:auto;">
-        <table class="cr-live-table">
-            <thead>
-                <tr>
-                    <th>访问域名</th>
-                    <th>连接 / 流量</th>
-                    <th>当前命中规则与出站</th>
-                    <th>快速指定策略并添加</th>
-                </tr>
-            </thead>
-            <tbody id="cr_live_tbody">
-                <tr><td colspan="4" style="text-align:center;color:var(--cf-text-muted);padding:14px;">点击上方按钮加载实时连接...</td></tr>
-            </tbody>
-        </table>
+
+    <div id="cr_live_box" class="mt-drawer">
+        <div class="mt-subblock-head">
+            <span class="mt-section-title">📡 当前 Mihomo 活跃连接域名（按流量排行 Top 40）</span>
+            <div class="mt-actions">
+                <input type="text" id="cr_live_search" class="mt-input" placeholder="筛选连接域名..." oninput="crRenderLiveTable()" />
+                <button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" onclick="crFetchLiveHosts()">🔄 刷新</button>
+            </div>
+        </div>
+        <div class="mt-table-wrap" style="max-height:360px;overflow-y:auto;">
+            <table class="mt-table" style="min-width:860px;">
+                <thead>
+                    <tr>
+                        <th>访问域名</th>
+                        <th>连接 / 流量</th>
+                        <th>当前命中规则与出站</th>
+                        <th>快速指定策略并添加</th>
+                    </tr>
+                </thead>
+                <tbody id="cr_live_tbody">
+                    <tr><td colspan="4" style="text-align:center;color:var(--mt-text-muted);padding:16px;">点击上方按钮加载实时连接...</td></tr>
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 
 <script type="text/javascript">//<![CDATA[
 (function() {
+    var esc = window.mtEsc;
+    var showToast = window.mtToast;
     var allGroups = ["DIRECT", "REJECT"];
     var liveHosts = [];
     var liveOpen = false;
-
-    function esc(s) {
-        return String(s == null ? "" : s)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-    }
 
     function fmtBytes(b) {
         b = Number(b) || 0;
@@ -191,20 +57,6 @@
         if (b < 1048576) return (b / 1024).toFixed(1) + " KB";
         if (b < 1073741824) return (b / 1048576).toFixed(2) + " MB";
         return (b / 1073741824).toFixed(2) + " GB";
-    }
-
-    function showToast(msg, type) {
-        var root = document.getElementById("cr_toast_root");
-        if (!root) return;
-        var el = document.createElement("div");
-        el.className = "cr-toast cr-toast-" + (type || "info");
-        el.textContent = msg;
-        root.appendChild(el);
-        setTimeout(function() { el.classList.add("show"); }, 10);
-        setTimeout(function() {
-            el.classList.remove("show");
-            setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
-        }, 3200);
     }
 
     function loadOcMeta() {
@@ -224,7 +76,7 @@
                             totalHits += (oc.rule_hits[k].hit_count || 0);
                         }
                     }
-                    sumEl.textContent = "已生效自定义规则命中统计：" + ruleEntries + " 条活跃 · 累计命中 " + totalHits + " 次";
+                    sumEl.textContent = "已生效自定义规则：" + ruleEntries + " 条活跃 · 累计命中 " + totalHits + " 次";
                 }
             })
             .catch(function() {});
@@ -241,7 +93,7 @@
             }
         }
         if (filtered.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--cf-text-muted);padding:14px;">暂无匹配的活跃域名连接</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--mt-text-muted);padding:16px;">暂无匹配的活跃域名连接</td></tr>';
             return;
         }
 
@@ -255,13 +107,13 @@
             var item = filtered[j];
             rows += '<tr>' +
                 '<td><code style="font-weight:600;">' + esc(item.host) + '</code></td>' +
-                '<td>' + item.count + ' 连接<br/><small style="color:var(--cf-text-muted);">↓' + fmtBytes(item.download) + ' ↑' + fmtBytes(item.upload) + '</small></td>' +
-                '<td><small>' + esc(item.rule) + (item.rule_payload ? ('(' + esc(item.rule_payload) + ')') : '') + '</small><br/><small style="color:var(--cf-text-muted);">' + esc(item.chain) + '</small></td>' +
+                '<td style="white-space:nowrap;"><b>' + item.count + '</b> 连接<span class="mt-cell-sub">↓' + fmtBytes(item.download) + ' ↑' + fmtBytes(item.upload) + '</span></td>' +
+                '<td><span>' + esc(item.rule) + (item.rule_payload ? ('(' + esc(item.rule_payload) + ')') : '') + '</span><span class="mt-cell-sub">' + esc(item.chain) + '</span></td>' +
                 '<td style="white-space:nowrap;">' +
-                    '<div style="display:inline-flex;gap:6px;align-items:center;flex-wrap:nowrap;">' +
-                        '<select class="cr-select cr-quick-type"><option value="DOMAIN-SUFFIX">后缀</option><option value="DOMAIN">精确</option></select>' +
-                        '<select class="cr-select cr-quick-target" style="max-width:160px;">' + optsHtml + '</select>' +
-                        '<button type="button" class="cr-btn cr-btn-success" style="padding:5px 10px;font-size:0.82em;white-space:nowrap;" data-host="' + esc(item.host) + '" onclick="crQuickAdd(this)">➕ 添加</button>' +
+                    '<div class="mt-row-actions">' +
+                        '<select class="mt-select cr-quick-type"><option value="DOMAIN-SUFFIX">后缀</option><option value="DOMAIN">精确</option></select>' +
+                        '<select class="mt-select cr-quick-target" style="max-width:165px;">' + optsHtml + '</select>' +
+                        '<button type="button" class="mt-btn mt-btn-success mt-btn-sm" data-host="' + esc(item.host) + '" onclick="crQuickAdd(this)">➕ 添加</button>' +
                     '</div>' +
                 '</td>' +
             '</tr>';
@@ -271,7 +123,7 @@
 
     window.crFetchLiveHosts = function() {
         var tbody = document.getElementById("cr_live_tbody");
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--cf-text-muted);padding:14px;">⏳ 正在读取 Mihomo 活跃连接...</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--mt-text-muted);padding:16px;">⏳ 正在读取 Mihomo 活跃连接...</td></tr>';
         fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_live_hosts")%>?t=' + Date.now())
             .then(function(r) { return r.json(); })
             .then(function(res) {
@@ -279,7 +131,7 @@
                 crRenderLiveTable();
             })
             .catch(function() {
-                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#dc2626;padding:14px;">❌ 无法读取活跃连接</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--mt-danger);padding:16px;">❌ 无法读取活跃连接</td></tr>';
             });
     };
 

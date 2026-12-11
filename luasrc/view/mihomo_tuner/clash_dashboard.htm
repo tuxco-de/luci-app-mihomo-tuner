@@ -1,280 +1,84 @@
 <%+cbi/valueheader%>
-<style type="text/css">
-    :root {
-        --cf-bg-card: #ffffff;
-        --cf-bg-sub: #f8fafc;
-        --cf-border: #e2e8f0;
-        --cf-text: #1e293b;
-        --cf-text-muted: #64748b;
-        --cf-hover: #f1f5f9;
-        --cf-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
-    }
-    @media (prefers-color-scheme: dark) {
-        :root {
-            --cf-bg-card: rgba(30, 41, 59, 0.65);
-            --cf-bg-sub: rgba(15, 23, 42, 0.55);
-            --cf-border: rgba(148, 163, 184, 0.22);
-            --cf-text: #e2e8f0;
-            --cf-text-muted: #94a3b8;
-            --cf-hover: rgba(51, 65, 85, 0.55);
-            --cf-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
-        }
-    }
-    body.dark, body[data-theme="dark"], html[data-darkmode="true"] {
-        --cf-bg-card: rgba(30, 41, 59, 0.65);
-        --cf-bg-sub: rgba(15, 23, 42, 0.55);
-        --cf-border: rgba(148, 163, 184, 0.22);
-        --cf-text: #e2e8f0;
-        --cf-text-muted: #94a3b8;
-        --cf-hover: rgba(51, 65, 85, 0.55);
-        --cf-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
-    }
+<%+mihomo_tuner/theme%>
 
-    .ce-panel {
-        background: var(--cf-bg-card);
-        color: var(--cf-text);
-        border: 1px solid var(--cf-border);
-        border-radius: 10px;
-        padding: 18px;
-        margin: 6px 0 14px 0;
-        box-shadow: var(--cf-shadow);
-    }
-    div[id$="-_clash_dash"] > .cbi-value-title { display: none !important; }
-    div[id$="-_clash_dash"] > .cbi-value-field { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; flex: 1 1 100% !important; display: block !important; }
-    .ce-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 12px;
-        padding-bottom: 14px;
-        border-bottom: 1px solid var(--cf-border);
-    }
-    .ce-pills {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-    .ce-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 4px 11px;
-        border-radius: 999px;
-        font-size: 0.85em;
-        font-weight: 600;
-    }
-    .ce-pill-ok   { background: rgba(16, 185, 129, 0.15); color: #059669; }
-    .ce-pill-info { background: rgba(14, 165, 233, 0.15); color: #0284c7; }
-    .ce-pill-warn { background: rgba(245, 158, 11, 0.16); color: #d97706; }
-    .ce-pill-off  { background: rgba(148, 163, 184, 0.2); color: var(--cf-text-muted); }
-    .ce-pill-purp { background: rgba(124, 58, 237, 0.15); color: #7c3aed; }
-
-    .ce-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    .ce-btn {
-        border: 1px solid transparent;
-        border-radius: 6px;
-        padding: 6px 13px;
-        font-size: 0.88em;
-        font-weight: 600;
-        cursor: pointer;
-        transition: opacity 0.15s;
-    }
-    .ce-btn:hover:not(:disabled) { opacity: 0.9; }
-    .ce-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    .ce-btn-primary { background: #2563eb; color: #fff; }
-    .ce-btn-ghost   { background: var(--cf-bg-sub); color: var(--cf-text); border-color: var(--cf-border); }
-    .ce-btn-danger  { background: rgba(220, 38, 38, 0.12); color: #dc2626; border-color: rgba(220, 38, 38, 0.3); }
-
-    .ce-csv-box {
-        margin-top: 14px;
-        padding-top: 14px;
-        border-top: 1px solid var(--cf-border);
-    }
-    .ce-csv-bar-wrap {
-        width: 100%;
-        height: 8px;
-        background: rgba(148, 163, 184, 0.22);
-        border-radius: 999px;
-        overflow: hidden;
-        margin: 8px 0 10px 0;
-    }
-    .ce-csv-bar-fill {
-        height: 100%;
-        border-radius: 999px;
-        transition: width 0.3s ease;
-    }
-    .ce-csv-stats {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        align-items: center;
-        font-size: 0.85em;
-    }
-
-    .ce-smart-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 12px;
-        margin-top: 14px;
-    }
-    .ce-smart-card {
-        background: var(--cf-bg-sub);
-        border: 1px solid var(--cf-border);
-        border-radius: 8px;
-        padding: 13px 15px;
-    }
-    .ce-smart-title {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        font-weight: 700;
-        font-size: 0.98em;
-        margin-bottom: 8px;
-    }
-    .ce-kv {
-        font-size: 0.86em;
-        line-height: 1.65;
-        color: var(--cf-text-muted);
-    }
-    .ce-kv b { color: var(--cf-text); }
-    .ce-tags {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px;
-        margin-top: 8px;
-    }
-    .ce-tag {
-        padding: 2px 7px;
-        border-radius: 5px;
-        font-size: 0.78em;
-        font-weight: 600;
-        background: rgba(148, 163, 184, 0.16);
-        color: var(--cf-text);
-    }
-    .ce-tag-on { background: rgba(16, 185, 129, 0.15); color: #059669; }
-    .ce-tag-blue { background: rgba(14, 165, 233, 0.15); color: #0284c7; }
-
-    .ce-toast-root {
-        position: fixed;
-        top: 20px;
-        right: 20px;
-        z-index: 99999;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        pointer-events: none;
-    }
-    .ce-toast {
-        pointer-events: auto;
-        min-width: 240px;
-        max-width: 420px;
-        padding: 10px 16px;
-        border-radius: 8px;
-        font-size: 0.9em;
-        font-weight: 600;
-        color: #fff;
-        box-shadow: 0 6px 20px rgba(0,0,0,0.2);
-        opacity: 0;
-        transform: translateY(-8px);
-        transition: opacity 0.2s, transform 0.2s;
-    }
-    .ce-toast.show { opacity: 1; transform: translateY(0); }
-    .ce-toast-ok   { background: #16a34a; }
-    .ce-toast-info { background: #0284c7; }
-    .ce-toast-warn { background: #d97706; }
-    .ce-toast-err  { background: #dc2626; }
-
-    /* Polish native LuCI CBI smart_policy tblsection */
-    #cbi-mihomo_tuner-smart_policy .cbi-section-node { overflow-x: auto; }
-    #cbi-mihomo_tuner-smart_policy .cbi-section-table th,
-    #cbi-mihomo_tuner-smart_policy .table .th { white-space: nowrap; padding: 10px 10px !important; }
-    #cbi-mihomo_tuner-smart_policy .cbi-section-table td,
-    #cbi-mihomo_tuner-smart_policy .table .td { padding: 10px 10px !important; vertical-align: middle !important; line-height: 1.5; }
-    #cbi-mihomo_tuner-smart_policy input[type="text"],
-    #cbi-mihomo_tuner-smart_policy select { min-width: 110px; }
-</style>
-
-<div id="ce_toast_root" class="ce-toast-root"></div>
-
-<div class="ce-panel">
-    <div class="ce-header">
-        <div class="ce-pills">
-            <span id="ce_core_pill" class="ce-pill ce-pill-off">检测 Mihomo 内核中...</span>
-            <span id="ce_lgbm_pill" class="ce-pill ce-pill-purp" style="display:none;"></span>
-            <span id="ce_conn_pill" class="ce-pill ce-pill-info" style="display:none;"></span>
-            <span id="ce_rule_pill" class="ce-pill ce-pill-info" style="display:none;"></span>
+<div class="mt-card">
+    <div class="mt-card-header">
+        <div class="mt-pills">
+            <span id="ce_core_pill" class="mt-pill mt-pill-muted">检测 Mihomo 内核中...</span>
+            <span id="ce_lgbm_pill" class="mt-pill mt-pill-purple" style="display:none;"></span>
+            <span id="ce_conn_pill" class="mt-pill mt-pill-info" style="display:none;"></span>
+            <span id="ce_rule_pill" class="mt-pill mt-pill-info" style="display:none;"></span>
         </div>
-        <div class="ce-actions">
-            <button type="button" class="ce-btn ce-btn-primary" onclick="ceSyncNow(this)">
+        <div class="mt-actions">
+            <button type="button" class="mt-btn mt-btn-primary" onclick="ceSyncNow(this)">
                 🔄 同步并热重载 Mihomo
             </button>
-            <button type="button" class="ce-btn ce-btn-ghost" onclick="ceFlushSmart(this)">
+            <button type="button" class="mt-btn mt-btn-ghost" onclick="ceFlushSmart(this)">
                 🧹 刷新 Smart 权重缓存
             </button>
-            <button type="button" class="ce-btn ce-btn-ghost" onclick="ceCloseConns(this)">
+            <button type="button" class="mt-btn mt-btn-ghost" onclick="ceCloseConns(this)">
                 ✂️ 断开受影响旧连接
             </button>
         </div>
     </div>
 
-    <div style="margin-top: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-        <div style="font-weight: 700; font-size: 0.95em;">🧠 Mihomo Smart 策略组实时状态</div>
-        <div id="ce_cf_proxies_inline" style="font-size: 0.84em; color: var(--cf-text-muted);"></div>
+    <div class="mt-subblock" style="border-top:none;padding-top:0;margin-top:14px;">
+        <div class="mt-subblock-head">
+            <span class="mt-section-title">🧠 Mihomo Smart 策略组实时状态</span>
+            <span id="ce_cf_proxies_inline" class="mt-section-sub"></span>
+        </div>
+        <div id="ce_smart_grid" class="mt-grid" style="margin-top:0;">
+            <div class="mt-tile" style="color:var(--mt-text-muted);">正在加载 Smart 策略组信息...</div>
+        </div>
     </div>
 
-    <div id="ce_smart_grid" class="ce-smart-grid">
-        <div class="ce-smart-card" style="color: var(--cf-text-muted);">正在加载 Smart 策略组信息...</div>
-    </div>
-
-    <div class="ce-csv-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div class="mt-subblock">
+        <div class="mt-subblock-head">
             <div>
-                <span style="font-weight:700;font-size:0.94em;">📊 Smart 权重数据集治理（<code>smart_weight_data.csv</code>）</span>
-                <span id="ce_csv_meta" style="margin-left:8px;font-size:0.84em;color:var(--cf-text-muted);">正在扫描数据质量...</span>
+                <span class="mt-section-title">📊 Smart 权重数据集治理（<code>smart_weight_data.csv</code>）</span>
+                <span id="ce_csv_meta" class="mt-section-sub" style="margin-left:8px;">正在扫描数据质量...</span>
             </div>
-            <div class="ce-actions">
-                <button type="button" class="ce-btn ce-btn-ghost" style="padding:4px 10px;font-size:0.83em;" onclick="ceCsvExport()">
+            <div class="mt-actions">
+                <button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" onclick="ceCsvExport()">
                     📥 导出样本
                 </button>
-                <button type="button" class="ce-btn ce-btn-ghost" style="padding:4px 10px;font-size:0.83em;" onclick="ceCsvInspect(this, true)">
+                <button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" onclick="ceCsvInspect(this, true)">
                     🔍 重新诊断
                 </button>
-                <button type="button" class="ce-btn ce-btn-primary" style="padding:4px 10px;font-size:0.83em;" onclick="ceCsvMaintain(this)">
+                <button type="button" class="mt-btn mt-btn-primary mt-btn-sm" onclick="ceCsvMaintain(this)">
                     🧹 立即去噪并轮转
                 </button>
-                <button type="button" class="ce-btn ce-btn-danger" style="padding:4px 10px;font-size:0.83em;" onclick="ceCsvReset(this)">
+                <button type="button" class="mt-btn mt-btn-danger mt-btn-sm" onclick="ceCsvReset(this)">
                     🔄 归档并重置采集
                 </button>
-                <button type="button" id="ce_csv_clear_arch_btn" class="ce-btn ce-btn-ghost" style="padding:4px 10px;font-size:0.83em;display:none;" onclick="ceCsvClearArchives(this)">
+                <button type="button" id="ce_csv_clear_arch_btn" class="mt-btn mt-btn-ghost mt-btn-sm" style="display:none;" onclick="ceCsvClearArchives(this)">
                     🗑️ 清空归档
                 </button>
             </div>
         </div>
-        <div class="ce-csv-bar-wrap">
-            <div id="ce_csv_bar" class="ce-csv-bar-fill" style="width:0%;background:#10b981;"></div>
+        <div class="mt-progress">
+            <div id="ce_csv_bar" class="mt-progress-fill" style="width:0%;background:var(--mt-success);"></div>
         </div>
-        <div id="ce_csv_stats" class="ce-csv-stats" style="color:var(--cf-text-muted);">正在分析样本噪声构成...</div>
+        <div id="ce_csv_stats" class="mt-tags" style="margin-top:0;color:var(--mt-text-muted);">正在分析样本噪声构成...</div>
     </div>
 
-    <div class="ce-csv-box">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div class="mt-subblock">
+        <div class="mt-subblock-head">
             <div>
-                <span style="font-weight:700;font-size:0.94em;">🤖 LightGBM 决策模型管理（<code>Model.bin</code>）</span>
-                <span id="ce_model_meta" style="margin-left:8px;font-size:0.84em;color:var(--cf-text-muted);">正在读取模型元数据...</span>
+                <span class="mt-section-title">🤖 LightGBM 决策模型管理（<code>Model.bin</code>）</span>
+                <span id="ce_model_meta" class="mt-section-sub" style="margin-left:8px;">正在读取模型元数据...</span>
             </div>
-            <div class="ce-actions">
-                <select id="ce_model_backup_sel" class="ce-btn ce-btn-ghost" style="padding:4px 8px;font-size:0.82em;display:none;"></select>
-                <button type="button" id="ce_model_restore_btn" class="ce-btn ce-btn-ghost" style="padding:4px 10px;font-size:0.83em;display:none;" onclick="ceModelRestore(this)">
+            <div class="mt-actions">
+                <select id="ce_model_backup_sel" class="mt-select" style="display:none;padding:4px 8px !important;font-size:0.82rem !important;"></select>
+                <button type="button" id="ce_model_restore_btn" class="mt-btn mt-btn-ghost mt-btn-sm" style="display:none;" onclick="ceModelRestore(this)">
                     ⏪ 回滚模型
                 </button>
             </div>
         </div>
-        <div id="ce_model_tags" class="ce-csv-stats" style="margin-top:8px;color:var(--cf-text-muted);"></div>
+        <div id="ce_model_tags" class="mt-tags" style="margin-top:4px;"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;">
-            <input type="text" id="ce_model_url_input" placeholder="输入自训练或云端生成的 Model.bin 下载地址 (https://...)" style="flex:1;min-width:260px;padding:6px 10px;border-radius:6px;border:1px solid var(--cf-border);background:var(--cf-bg-sub);color:var(--cf-text);font-size:0.84em;" />
-            <button type="button" class="ce-btn ce-btn-primary" style="padding:5px 12px;font-size:0.84em;" onclick="ceModelInstallUrl(this)">
+            <input type="text" id="ce_model_url_input" class="mt-input" placeholder="输入自训练或云端生成的 Model.bin 下载地址 (https://...)" style="flex:1;min-width:260px;" />
+            <button type="button" class="mt-btn mt-btn-primary" onclick="ceModelInstallUrl(this)">
                 ⬇️ 校验并热部署 Model.bin
             </button>
         </div>
@@ -283,27 +87,8 @@
 
 <script type="text/javascript">//<![CDATA[
 (function() {
-    function esc(s) {
-        return String(s == null ? "" : s)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;");
-    }
-
-    function showToast(msg, type) {
-        var root = document.getElementById("ce_toast_root");
-        if (!root) return;
-        var el = document.createElement("div");
-        el.className = "ce-toast ce-toast-" + (type || "info");
-        el.textContent = msg;
-        root.appendChild(el);
-        setTimeout(function() { el.classList.add("show"); }, 10);
-        setTimeout(function() {
-            el.classList.remove("show");
-            setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
-        }, 3200);
-    }
+    var esc = window.mtEsc;
+    var showToast = window.mtToast;
 
     function renderDash(oc) {
         var corePill = document.getElementById("ce_core_pill");
@@ -314,16 +99,16 @@
         var grid = document.getElementById("ce_smart_grid");
 
         if (!oc || !oc.running) {
-            corePill.className = "ce-pill ce-pill-warn";
-            corePill.textContent = oc && oc.installed ? "⚠️ OpenClash 未运行" : "❌ 未检测到 OpenClash";
+            corePill.className = "mt-pill mt-pill-warn";
+            corePill.textContent = oc && oc.installed ? "⚠️ Mihomo 未运行" : "❌ 未检测到 Mihomo / OpenClash";
             lgbmPill.style.display = "none";
             connPill.style.display = "none";
             rulePill.style.display = "none";
-            grid.innerHTML = '<div class="ce-smart-card" style="color:var(--cf-text-muted);">OpenClash 当前未运行，启动后将自动展示 Mihomo Smart 策略组与模型状态。</div>';
+            grid.innerHTML = '<div class="mt-tile" style="color:var(--mt-text-muted);">Mihomo 当前未运行，启动后将自动展示 Smart 策略组与模型状态。</div>';
             return;
         }
 
-        corePill.className = "ce-pill ce-pill-ok";
+        corePill.className = "mt-pill mt-pill-ok";
         corePill.textContent = "🟢 Mihomo " + (oc.version || "Meta") + (oc.en_mode ? (" · " + oc.en_mode) : "");
 
         if (oc.lgbm_model && oc.lgbm_model.exists) {
@@ -340,10 +125,10 @@
         if (oc.match_proxy_active) {
             var hitObj = oc.rule_hits && oc.rule_hits["mt_match_proxy"];
             var hitTxt = hitObj ? (" · 命中 " + (hitObj.hit_count || 0) + " 次") : "";
-            rulePill.className = "ce-pill ce-pill-info";
+            rulePill.className = "mt-pill mt-pill-info";
             rulePill.textContent = "漏网动态代理规则: " + (oc.match_proxy_count || 0) + " 条" + hitTxt;
         } else {
-            rulePill.className = "ce-pill ce-pill-off";
+            rulePill.className = "mt-pill mt-pill-muted";
             rulePill.textContent = "漏网动态规则未挂载";
         }
 
@@ -358,7 +143,7 @@
 
         var groups = oc.smart_groups || [];
         if (groups.length === 0) {
-            grid.innerHTML = '<div class="ce-smart-card" style="color:var(--cf-text-muted);">当前配置中未发现 <code>type: smart</code> 策略组。</div>';
+            grid.innerHTML = '<div class="mt-tile" style="color:var(--mt-text-muted);">当前配置中未发现 <code>type: smart</code> 策略组。</div>';
             return;
         }
 
@@ -366,23 +151,23 @@
         for (var i = 0; i < groups.length; i++) {
             var g = groups[i];
             var tags = [];
-            if (g.uselightgbm === "true") tags.push('<span class="ce-tag ce-tag-on">LightGBM</span>');
-            if (g.strategy) tags.push('<span class="ce-tag ce-tag-blue">' + esc(g.strategy) + '</span>');
-            if (g.prefer_asn === "true") tags.push('<span class="ce-tag ce-tag-on">Prefer-ASN</span>');
-            if (g.collectdata === "true") tags.push('<span class="ce-tag">CollectData</span>');
-            if (g.tolerance) tags.push('<span class="ce-tag">容差 ' + esc(g.tolerance) + 'ms</span>');
+            if (g.uselightgbm === "true") tags.push('<span class="mt-tag mt-tag-ok">LightGBM</span>');
+            if (g.strategy) tags.push('<span class="mt-tag mt-tag-info">' + esc(g.strategy) + '</span>');
+            if (g.prefer_asn === "true") tags.push('<span class="mt-tag mt-tag-ok">Prefer-ASN</span>');
+            if (g.collectdata === "true") tags.push('<span class="mt-tag">CollectData</span>');
+            if (g.tolerance) tags.push('<span class="mt-tag">容差 ' + esc(g.tolerance) + 'ms</span>');
 
-            html += '<div class="ce-smart-card">' +
-                '<div class="ce-smart-title">' +
+            html += '<div class="mt-tile">' +
+                '<div class="mt-tile-header">' +
                     '<span>' + esc(g.name) + '</span>' +
-                    '<span class="ce-pill ' + (g.alive ? 'ce-pill-ok' : 'ce-pill-warn') + '" style="padding:1px 8px;font-size:0.78em;">' + (g.all_count || 0) + ' 节点</span>' +
+                    '<span class="mt-pill ' + (g.alive ? 'mt-pill-ok' : 'mt-pill-warn') + '" style="padding:2px 8px;font-size:0.78rem;">' + (g.all_count || 0) + ' 节点</span>' +
                 '</div>' +
-                '<div class="ce-kv">' +
+                '<div class="mt-kv">' +
                     '<div>当前调度：<b>' + esc(g.now || "Smart 动态调度") + '</b></div>' +
-                    (g.policy_priority ? ('<div>权重偏好：<code style="font-size:0.9em;">' + esc(g.policy_priority) + '</code></div>') : '<div style="opacity:0.75;">权重偏好：默认均衡（未自定义）</div>') +
-                    (g.filter ? ('<div style="opacity:0.75;">节点筛选：<code>' + esc(g.filter) + '</code></div>') : '') +
+                    (g.policy_priority ? ('<div>权重偏好：<code>' + esc(g.policy_priority) + '</code></div>') : '<div style="opacity:0.78;">权重偏好：默认均衡（未自定义）</div>') +
+                    (g.filter ? ('<div style="opacity:0.78;">节点筛选：<code>' + esc(g.filter) + '</code></div>') : '') +
                 '</div>' +
-                '<div class="ce-tags">' + tags.join("") + '</div>' +
+                '<div class="mt-tags">' + tags.join("") + '</div>' +
             '</div>';
         }
         grid.innerHTML = html;
@@ -473,14 +258,14 @@
         if (!d.exists) {
             metaEl.textContent = "尚未生成 smart_weight_data.csv（开启 collectdata 后由 Mihomo 自动创建）";
             barEl.style.width = "0%";
-            statsEl.innerHTML = archs.length > 0 ? ('<span class="ce-tag">历史归档: ' + archs.length + ' 份</span>') : '';
+            statsEl.innerHTML = archs.length > 0 ? ('<span class="mt-tag mt-tag-info">📦 历史归档: ' + archs.length + ' 份</span>') : '';
             return;
         }
 
         var szMb = Number(d.size_mb) || 0;
         var pct = Math.min(100, Math.round(szMb));
         barEl.style.width = pct + "%";
-        barEl.style.background = (szMb >= 85) ? "#dc2626" : ((szMb >= 50) ? "#f59e0b" : "#10b981");
+        barEl.style.background = (szMb >= 85) ? "var(--mt-danger)" : ((szMb >= 50) ? "var(--mt-warn)" : "var(--mt-success)");
 
         var rangeTxt = (d.oldest_ts && d.newest_ts)
             ? (" · 时间范围 " + d.oldest_ts.slice(0, 10) + " ~ " + d.newest_ts.slice(0, 10))
@@ -488,21 +273,21 @@
         metaEl.textContent = szMb.toFixed(2) + " MB / 100 MB · 共 " + (d.total_rows || 0) + " 行" + rangeTxt;
 
         var chips = [];
-        chips.push('<span class="ce-tag ce-tag-on">✅ 有效高质量样本: ' + (d.clean_rows || 0) + ' 行</span>');
+        chips.push('<span class="mt-tag mt-tag-ok">✅ 有效高质量样本: ' + (d.clean_rows || 0) + ' 行</span>');
         if (d.noise_pct != null) {
-            var nCls = (Number(d.noise_pct) >= 60) ? "ce-pill-warn" : "ce-pill-off";
-            chips.push('<span class="ce-pill ' + nCls + '" style="padding:2px 8px;font-size:0.86em;">噪声占比: ' + Number(d.noise_pct).toFixed(1) + '%</span>');
+            var nCls = (Number(d.noise_pct) >= 60) ? "mt-tag-warn" : "";
+            chips.push('<span class="mt-tag ' + nCls + '">噪声占比: ' + Number(d.noise_pct).toFixed(1) + '%</span>');
         }
-        if (d.dns_rows > 0) chips.push('<span class="ce-tag">DNS/DoH 噪声: ' + d.dns_rows + '</span>');
-        if (d.micro_rows > 0) chips.push('<span class="ce-tag">零下载微连接: ' + d.micro_rows + '</span>');
-        if (d.dup_rows > 0) chips.push('<span class="ce-tag">同秒重复: ' + d.dup_rows + '</span>');
-        if (d.expired_rows > 0) chips.push('<span class="ce-tag">超期样本: ' + d.expired_rows + '</span>');
+        if (d.dns_rows > 0) chips.push('<span class="mt-tag">DNS/DoH 噪声: ' + d.dns_rows + '</span>');
+        if (d.micro_rows > 0) chips.push('<span class="mt-tag">零下载微连接: ' + d.micro_rows + '</span>');
+        if (d.dup_rows > 0) chips.push('<span class="mt-tag">同秒重复: ' + d.dup_rows + '</span>');
+        if (d.expired_rows > 0) chips.push('<span class="mt-tag">超期样本: ' + d.expired_rows + '</span>');
         if (archs.length > 0) {
             var aTxt = archs.map(function(a) { return a.name + " (" + a.size_kb + " KB)"; }).join(", ");
-            chips.push('<span class="ce-tag ce-tag-blue" title="' + esc(aTxt) + '">📦 归档: ' + archs.length + ' 份</span>');
+            chips.push('<span class="mt-tag mt-tag-info" title="' + esc(aTxt) + '">📦 归档: ' + archs.length + ' 份</span>');
         }
         if (d.last_run && d.last_run.time) {
-            chips.push('<span style="font-size:0.88em;color:var(--cf-text-muted);">上次治理: ' + esc(d.last_run.time) + ' (' + d.last_run.before_mb + '→' + d.last_run.after_mb + ' MB)</span>');
+            chips.push('<span class="mt-section-sub">上次治理: ' + esc(d.last_run.time) + ' (' + d.last_run.before_mb + '→' + d.last_run.after_mb + ' MB)</span>');
         }
         statsEl.innerHTML = chips.join("");
     }
@@ -614,7 +399,7 @@
 
         if (!m.exists) {
             metaEl.textContent = "未检测到 /etc/openclash/Model.bin";
-            tagsEl.innerHTML = '<span class="ce-tag">可输入 Model.bin URL 一键校验并热部署</span>';
+            tagsEl.innerHTML = '<span class="mt-tag">可输入 Model.bin URL 一键校验并热部署</span>';
             return;
         }
 
@@ -622,11 +407,11 @@
         var chips = [];
         var profMap = { dual: "双目标 (下载+解锁)", download: "下载加速", unlock: "解锁稳态", balanced: "均衡", official: "官方预训练" };
         var profLbl = profMap[m.profile] || m.profile || "official";
-        chips.push('<span class="ce-tag ce-tag-blue">策略画像: ' + esc(profLbl) + '</span>');
-        if (m.r2) chips.push('<span class="ce-tag ce-tag-on">R²: ' + esc(m.r2) + '</span>');
-        if (m.rmse) chips.push('<span class="ce-tag">RMSE: ' + esc(m.rmse) + '</span>');
-        if (m.data_shape) chips.push('<span class="ce-tag">样本量: ' + esc(m.data_shape) + '</span>');
-        chips.push('<span class="ce-tag ' + (m.has_transforms ? 'ce-tag-on' : '') + '">' + (m.has_transforms ? '✅ 含 Transforms 归一化' : '⚠️ 缺少 Transforms') + '</span>');
+        chips.push('<span class="mt-tag mt-tag-info">策略画像: ' + esc(profLbl) + '</span>');
+        if (m.r2) chips.push('<span class="mt-tag mt-tag-ok">R²: ' + esc(m.r2) + '</span>');
+        if (m.rmse) chips.push('<span class="mt-tag">RMSE: ' + esc(m.rmse) + '</span>');
+        if (m.data_shape) chips.push('<span class="mt-tag">样本量: ' + esc(m.data_shape) + '</span>');
+        chips.push('<span class="mt-tag ' + (m.has_transforms ? 'mt-tag-ok' : 'mt-tag-warn') + '">' + (m.has_transforms ? '✅ 含 Transforms 归一化' : '⚠️ 缺少 Transforms') + '</span>');
         tagsEl.innerHTML = chips.join("");
     }
 

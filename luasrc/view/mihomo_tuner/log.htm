@@ -1,78 +1,32 @@
 <%+cbi/valueheader%>
-<style type="text/css">
-    .cf-log-toolbar {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin-bottom: 10px;
-    }
-    div[id$="-_log"] > .cbi-value-title { display: none !important; }
-    div[id$="-_log"] > .cbi-value-field { width: 100% !important; max-width: 100% !important; margin-left: 0 !important; flex: 1 1 100% !important; display: block !important; }
-    .cf-log-tools-left, .cf-log-tools-right {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-    }
-    .cf-log-filter {
-        padding: 4px 10px;
-        border-radius: 6px;
-        border: 1px solid var(--cf-border, #cbd5e1);
-        background: var(--cf-bg-card, #fff);
-        color: var(--cf-text, #1e293b);
-        font-size: 0.88em;
-        min-width: 180px;
-    }
-    .cf-log-console {
-        background: #181825;
-        color: #cdd6f4;
-        font-family: 'JetBrains Mono', Consolas, Monaco, Menlo, monospace;
-        font-size: 12px;
-        line-height: 1.6;
-        padding: 12px 16px;
-        border-radius: 8px;
-        height: 360px;
-        overflow-y: auto;
-        white-space: pre-wrap;
-        word-break: break-all;
-        border: 1px solid #313244;
-        box-shadow: inset 0 2px 6px rgba(0,0,0,0.4);
-        margin: 0;
-    }
-    .cf-l-ts   { color: #6c7086; }
-    .cf-l-ok   { color: #a6e3a1; }
-    .cf-l-warn { color: #f9e2af; }
-    .cf-l-err  { color: #f38ba8; font-weight: 600; }
-    .cf-l-hi   { color: #89b4fa; font-weight: 600; }
-    .cf-l-sec  { color: #cba6f7; font-weight: 700; }
-</style>
+<%+mihomo_tuner/theme%>
 
-<div style="margin-top: 4px; margin-bottom: 14px;">
-    <div class="cf-log-toolbar">
-        <div class="cf-log-tools-left">
-            <input type="text" id="cf_log_filter" class="cf-log-filter" placeholder="🔎 筛选日志关键词..." oninput="cfRenderFilteredLog()" />
-            <span id="cf_log_line_count" style="font-size:0.84em;color:var(--cf-text-muted, #64748b);"></span>
+<div class="mt-card">
+    <div class="mt-toolbar" style="margin-top:0;">
+        <div class="mt-actions">
+            <input type="text" id="cf_log_filter" class="mt-input" style="min-width:210px;" placeholder="🔎 筛选日志关键词..." oninput="cfRenderFilteredLog()" />
+            <span id="cf_log_line_count" class="mt-section-sub"></span>
         </div>
-        <div class="cf-log-tools-right">
-            <label style="font-size: 0.88em; color: var(--cf-text-muted, #64748b); cursor: pointer; user-select: none; display: flex; align-items: center; gap: 5px; margin: 0;">
+        <div class="mt-actions">
+            <label style="font-size:0.86rem;color:var(--mt-text-muted);cursor:pointer;user-select:none;display:inline-flex;align-items:center;gap:5px;margin:0;">
                 <input type="checkbox" id="cf_auto_scroll" checked /> 自动滚动最新
             </label>
-            <button type="button" class="cf-btn cf-btn-ghost" onclick="cfCopyLog()" style="padding: 3px 10px; font-size: 0.85em;">
+            <button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" onclick="cfCopyLog()">
                 📋 复制日志
             </button>
-            <button type="button" class="cf-btn cf-btn-ghost" onclick="cfClearLog()" style="padding: 3px 10px; font-size: 0.85em; color: #dc2626;">
+            <button type="button" class="mt-btn mt-btn-danger mt-btn-sm" onclick="cfClearLog()">
                 🗑️ 清空日志
             </button>
         </div>
     </div>
 
-    <pre id="cf_log_box" class="cf-log-console">正在连接日志流...</pre>
+    <pre id="cf_log_box" class="mt-log-console">正在连接日志流...</pre>
 </div>
 
 <script type="text/javascript">//<![CDATA[
 (function() {
+    var esc = window.mtEsc;
+    var showToast = window.mtToast;
     var logBox = document.getElementById('cf_log_box');
     var chkAutoScroll = document.getElementById('cf_auto_scroll');
     var filterInput = document.getElementById('cf_log_filter');
@@ -81,28 +35,21 @@
     var lastRawLog = "";
     var logTimer = null;
 
-    function esc(s) {
-        return String(s == null ? "" : s)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;");
-    }
-
     function colorizeLine(line) {
         var m = line.match(/^(\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\])(.*)$/);
-        var ts = m ? '<span class="cf-l-ts">' + esc(m[1]) + '</span>' : '';
+        var ts = m ? '<span class="mt-l-ts">' + esc(m[1]) + '</span>' : '';
         var body = m ? m[2] : line;
         var cls = '';
         if (/错误|失败|未通过|拒绝|非法|异常/.test(body)) {
-            cls = 'cf-l-err';
+            cls = 'mt-l-err';
         } else if (/========/.test(body)) {
-            cls = 'cf-l-sec';
-        } else if (/优选决策生效|优选完成|已生效加速|校验通过|即时生效|新发现/.test(body)) {
-            cls = 'cf-l-ok';
+            cls = 'mt-l-sec';
+        } else if (/优选决策生效|优选完成|已生效加速|校验通过|即时生效|新发现|去噪与轮转完成|已成功部署/.test(body)) {
+            cls = 'mt-l-ok';
         } else if (/警告|提示|跳过|未启用|中止|回退/.test(body)) {
-            cls = 'cf-l-warn';
+            cls = 'mt-l-warn';
         } else if (/测速中|正在启动|探测中|候选节点/.test(body)) {
-            cls = 'cf-l-hi';
+            cls = 'mt-l-hi';
         }
         return ts + (cls ? '<span class="' + cls + '">' + esc(body) + '</span>' : esc(body));
     }
@@ -119,7 +66,7 @@
                 if (line.trim() !== "") matched++;
             }
         }
-        logBox.innerHTML = out.length > 0 ? out.join("\n") : '<span class="cf-l-ts">未匹配到包含关键词的日志</span>';
+        logBox.innerHTML = out.length > 0 ? out.join("\n") : '<span class="mt-l-ts">未匹配到包含关键词的日志</span>';
         if (countEl) {
             countEl.textContent = kw ? ('匹配 ' + matched + ' 行') : ('共 ' + matched + ' 行');
         }
@@ -132,7 +79,7 @@
         fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "get_log")%>?t=' + Date.now())
             .then(function(r) { return r.text(); })
             .then(function(text) {
-                var norm = text || "暂无测速日志";
+                var norm = text || "暂无运行日志";
                 if (norm !== lastRawLog) {
                     lastRawLog = norm;
                     cfRenderFilteredLog();
@@ -152,10 +99,7 @@
     };
 
     window.cfCopyLog = function() {
-        if (!lastRawLog) return;
-        if (window.cfCopyText) {
-            window.cfCopyText(lastRawLog);
-        }
+        if (lastRawLog && window.mtCopy) window.mtCopy(lastRawLog);
     };
 
     window.cfClearLog = function() {
@@ -163,10 +107,10 @@
             .then(function() {
                 lastRawLog = "[日志已清空]";
                 cfRenderFilteredLog();
-                if (window.cfShowToast) window.cfShowToast('日志已清空', 'info');
+                showToast('日志已清空', 'info');
             })
             .catch(function() {
-                if (window.cfShowToast) window.cfShowToast('清空日志失败', 'err');
+                showToast('清空日志失败', 'err');
             });
     };
 

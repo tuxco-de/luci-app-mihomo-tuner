@@ -112,6 +112,7 @@ mkdir -p \
     "${DATA_DIR}/usr/share/mihomo_tuner" \
     "${DATA_DIR}/usr/share/luci/menu.d" \
     "${DATA_DIR}/usr/share/rpcd/acl.d" \
+    "${DATA_DIR}/www/luci-static/resources/mihomo_tuner" \
     "${CTRL_DIR}" "${IPK_DIR}" "${OUT_DIR}"
 
 # 1. Stage data payload for .ipk
@@ -123,6 +124,7 @@ cp "${ROOT_DIR}/root/etc/init.d/mihomo_tuner" "${DATA_DIR}/etc/init.d/mihomo_tun
 cp "${ROOT_DIR}/root/usr/share/mihomo_tuner/"* "${DATA_DIR}/usr/share/mihomo_tuner/"
 cp "${ROOT_DIR}/root/usr/share/luci/menu.d/luci-app-mihomo-tuner.json" "${DATA_DIR}/usr/share/luci/menu.d/"
 cp "${ROOT_DIR}/root/usr/share/rpcd/acl.d/luci-app-mihomo-tuner.json" "${DATA_DIR}/usr/share/rpcd/acl.d/"
+cp "${ROOT_DIR}/root/www/luci-static/resources/mihomo_tuner/"* "${DATA_DIR}/www/luci-static/resources/mihomo_tuner/"
 
 # Set deterministic permissions
 find "${DATA_DIR}" -type d -exec chmod 0755 {} +
@@ -212,7 +214,7 @@ make_tar_gz "${IPK_DIR}" "${IPK_FILE}" ./debian-binary ./data.tar.gz ./control.t
 mkdir -p "${PORTABLE_DIR}/luasrc" "${PORTABLE_DIR}/root"
 cp "${ROOT_DIR}/install.sh" "${ROOT_DIR}/Makefile" "${ROOT_DIR}/README.md" "${PORTABLE_DIR}/"
 cp -R "${ROOT_DIR}/luasrc/controller" "${ROOT_DIR}/luasrc/model" "${ROOT_DIR}/luasrc/view" "${PORTABLE_DIR}/luasrc/"
-cp -R "${ROOT_DIR}/root/etc" "${ROOT_DIR}/root/usr" "${PORTABLE_DIR}/root/"
+cp -R "${ROOT_DIR}/root/etc" "${ROOT_DIR}/root/usr" "${ROOT_DIR}/root/www" "${PORTABLE_DIR}/root/"
 rm -f "${PORTABLE_DIR}/root/usr/bin/cfst"
 if [ -n "$CFST_BIN" ] && [ -f "$CFST_BIN" ]; then
     mkdir -p "${PORTABLE_DIR}/root/usr/bin"

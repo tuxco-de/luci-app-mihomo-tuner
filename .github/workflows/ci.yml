@@ -209,6 +209,7 @@ jobs:
           tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mihomo_tuner.sh'
           tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mt_openclash.rb'
           tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mt_match_guard.lua'
+          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'www/luci-static/resources/mihomo_tuner/tuner.css'
           if [ "${{ matrix.arch }}" != "all" ]; then
             tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/bin/cfst'
           fi

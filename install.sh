@@ -66,11 +66,12 @@ if [ -f /etc/hosts ]; then
     rm -f "$tmp_h"
 fi
 
-# 1. LuCI Lua sources & views
-mkdir -p /usr/lib/lua/luci/controller /usr/lib/lua/luci/model/cbi /usr/lib/lua/luci/view/mihomo_tuner
+# 1. LuCI Lua sources, views & static assets
+mkdir -p /usr/lib/lua/luci/controller /usr/lib/lua/luci/model/cbi /usr/lib/lua/luci/view/mihomo_tuner /www/luci-static/resources/mihomo_tuner
 cp -f "$SCRIPT_DIR/luasrc/controller/mihomo_tuner.lua" /usr/lib/lua/luci/controller/
 cp -f "$SCRIPT_DIR/luasrc/model/cbi/mihomo_tuner_"*.lua /usr/lib/lua/luci/model/cbi/
 cp -f "$SCRIPT_DIR/luasrc/view/mihomo_tuner/"*.htm /usr/lib/lua/luci/view/mihomo_tuner/
+cp -f "$SCRIPT_DIR/root/www/luci-static/resources/mihomo_tuner/"* /www/luci-static/resources/mihomo_tuner/
 
 # 2. Scripts, IP lists, binary, init, menu & ACL
 mkdir -p /usr/share/mihomo_tuner /usr/share/luci/menu.d /usr/share/rpcd/acl.d /etc/init.d /etc/config /etc/mihomo_tuner

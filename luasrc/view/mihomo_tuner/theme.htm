@@ -1,0 +1,69 @@
+<link rel="stylesheet" href="<%=resource%>/mihomo_tuner/tuner.css?v=2.1.0" />
+<script type="text/javascript">//<![CDATA[
+(function() {
+    if (window.__mtThemeInit) return;
+    window.__mtThemeInit = true;
+
+    if (document.body) {
+        document.body.classList.add("mt-ui");
+    } else {
+        document.addEventListener("DOMContentLoaded", function() {
+            document.body.classList.add("mt-ui");
+        });
+    }
+
+    window.mtEsc = function(s) {
+        return String(s == null ? "" : s)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    };
+
+    window.mtToast = function(msg, type) {
+        var root = document.getElementById("mt_toast_root");
+        if (!root) {
+            root = document.createElement("div");
+            root.id = "mt_toast_root";
+            root.className = "mt-toast-root";
+            document.body.appendChild(root);
+        }
+        var el = document.createElement("div");
+        el.className = "mt-toast mt-toast-" + (type || "info");
+        el.textContent = msg;
+        root.appendChild(el);
+        setTimeout(function() { el.classList.add("show"); }, 10);
+        setTimeout(function() {
+            el.classList.remove("show");
+            setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 250);
+        }, 3200);
+    };
+
+    window.mtCopy = function(text) {
+        if (!text) return;
+        function fallback() {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand("copy");
+                window.mtToast("已复制到剪贴板", "ok");
+            } catch (e) {
+                window.mtToast("复制失败，请手动复制", "err");
+            }
+            document.body.removeChild(ta);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function() {
+                window.mtToast("已复制: " + (text.length > 48 ? text.slice(0, 48) + "..." : text), "ok");
+            }).catch(fallback);
+        } else {
+            fallback();
+        }
+    };
+})();
+//]]></script>
