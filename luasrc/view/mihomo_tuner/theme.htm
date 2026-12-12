@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="<%=resource%>/mihomo_tuner/tuner.css?v=2.3.0" />
+<link rel="stylesheet" href="<%=resource%>/mihomo_tuner/tuner.css?v=2.4.0" />
 <script type="text/javascript">//<![CDATA[
 (function() {
     if (window.__mtThemeInit) return;
@@ -118,6 +118,12 @@
     function enhanceLayout() {
         if (document.body) {
             document.body.classList.add("mt-ui");
+        }
+        // Mark any CBI row wrapping a full-width custom .mt-card so its empty label column collapses cleanly
+        var cards = document.querySelectorAll(".cbi-value > .cbi-value-field > .mt-card");
+        for (var c = 0; c < cards.length; c++) {
+            var pval = cards[c].closest(".cbi-value");
+            if (pval) pval.classList.add("mt-full-panel");
         }
         var tabContainers = document.querySelectorAll(".cbi-tabcontainer");
         for (var i = 0; i < tabContainers.length; i++) {

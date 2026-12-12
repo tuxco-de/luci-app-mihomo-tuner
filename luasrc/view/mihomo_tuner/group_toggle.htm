@@ -21,6 +21,9 @@
     <div id="gt_group_grid" class="mt-group-grid">
         <div class="mt-tile" style="color:var(--mt-text-muted);">正在加载策略组列表...</div>
     </div>
+    <div id="gt_expand_bar" style="display:none;margin-top:10px;text-align:center;">
+        <button type="button" id="gt_expand_btn" class="mt-btn mt-btn-ghost mt-btn-sm" onclick="gtToggleExpand()"></button>
+    </div>
 </div>
 
 <script type="text/javascript">//<![CDATA[
@@ -29,6 +32,8 @@
     var showToast = window.mtToast;
     var cachedGroups = [];
     var busyMap = {};
+    var expanded = false;
+    var COLLAPSE_LIMIT = 6;
 
     function sortGroups(list) {
         return list.slice().sort(function(a, b) {
@@ -64,13 +69,39 @@
             shown.push(g);
         }
 
+        var expandBar = document.getElementById("gt_expand_bar");
+        var expandBtn = document.getElementById("gt_expand_btn");
+
         if (shown.length === 0) {
             grid.innerHTML = '<div class="mt-tile" style="color:var(--mt-text-muted);">没有匹配「' + esc(kw) + '」的策略组。</div>';
+            if (expandBar) expandBar.style.display = "none";
             return;
         }
 
+        // Keep default view compact (all disabled groups + top groups up to COLLAPSE_LIMIT) unless expanded or searching
+        var limit = shown.length;
+        if (!expanded && !kw && shown.length > COLLAPSE_LIMIT) {
+            var disCnt = 0;
+            for (var d = 0; d < shown.length; d++) {
+                if (shown[d].disabled) disCnt++;
+            }
+            limit = Math.max(COLLAPSE_LIMIT, disCnt + 3);
+            if (limit > shown.length) limit = shown.length;
+        }
+
+        if (expandBar && expandBtn) {
+            if (!kw && shown.length > COLLAPSE_LIMIT) {
+                expandBar.style.display = "block";
+                expandBtn.textContent = expanded
+                    ? "收起策略组列表 ▴"
+                    : ("展开全部 " + shown.length + " 个策略组（还有 " + (shown.length - limit) + " 个）▾");
+            } else {
+                expandBar.style.display = "none";
+            }
+        }
+
         var html = "";
-        for (var j = 0; j < shown.length; j++) {
+        for (var j = 0; j < limit; j++) {
             var item = shown[j];
             var isOff = !!item.disabled;
             var isProt = !!item.protected && !isOff;
@@ -161,6 +192,11 @@
     };
 
     window.gtFilterGroups = renderGrid;
+
+    window.gtToggleExpand = function() {
+        expanded = !expanded;
+        renderGrid();
+    };
 
     window.gtToggleGroup = function(btn) {
         var gname = btn.getAttribute("data-group") || "";
