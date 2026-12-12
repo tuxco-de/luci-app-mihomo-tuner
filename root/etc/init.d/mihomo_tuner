@@ -7,10 +7,23 @@ USE_PROCD=1
 start_service() {
     /usr/share/mihomo_tuner/mihomo_tuner.sh apply >/dev/null 2>&1
     /usr/share/mihomo_tuner/mihomo_tuner.sh cron >/dev/null 2>&1
+
+    local oc_en mg_en
+    oc_en=$(uci -q get mihomo_tuner.config.oc_enable || echo 1)
+    mg_en=$(uci -q get mihomo_tuner.config.match_guard_enable || echo 1)
+    if [ "$oc_en" = "1" ] && [ "$mg_en" = "1" ] && [ -x /usr/share/mihomo_tuner/mt_match_watcher.lua ]; then
+        procd_open_instance match_watcher
+        procd_set_param command /usr/bin/lua /usr/share/mihomo_tuner/mt_match_watcher.lua
+        procd_set_param respawn 3600 5 0
+        procd_close_instance
+    fi
 }
 
 stop_service() {
     /usr/share/mihomo_tuner/mihomo_tuner.sh stop >/dev/null 2>&1
+    pkill -f '/usr/share/mihomo_tuner/mt_match_watcher\.lua' 2>/dev/null || true
+    pkill -f '127\.0\.0\.1:[0-9]+/logs\?level=info' 2>/dev/null || true
+    rm -f /tmp/mt_match_queue.txt /tmp/mt_match_queue.work.*
     sed -i '/mihomo_tuner\.sh/d' /etc/crontabs/root 2>/dev/null || true
     /etc/init.d/cron reload 2>/dev/null || true
     if [ -f /etc/hosts ]; then

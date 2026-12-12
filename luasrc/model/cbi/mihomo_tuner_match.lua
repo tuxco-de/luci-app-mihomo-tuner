@@ -37,7 +37,7 @@ s = m:section(TypedSection, "mihomo_tuner", translate("漏网流量巡检与动�
 s.anonymous = true
 s.addremove = false
 
-o = s:option(Flag, "match_guard_enable", translate("启用 MATCH 漏网流量自动优化"), translate("开启后定时巡检 Mihomo 活跃连接，自动捕获漏网域名/IP、执行双链路探测并热更新动态规则集"))
+o = s:option(Flag, "match_guard_enable", translate("启用 MATCH 漏网流量自动优化"), translate("开启后通过 Mihomo 实时日志流毫秒级捕获漏网短连接（如被 SNI 重置的域名）并辅以定时巡检，自动双链路探测并热更新动态规则集"))
 o.rmempty = false
 o.default = "1"
 
@@ -70,6 +70,7 @@ o.default = "0"
 
 function m.on_after_commit(self)
     luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh cron >/dev/null 2>&1")
+    luci.sys.call("/etc/init.d/mihomo_tuner reload >/dev/null 2>&1 &")
     luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_sync >/dev/null 2>&1 &")
 end
 

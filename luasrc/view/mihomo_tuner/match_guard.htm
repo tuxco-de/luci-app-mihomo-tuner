@@ -5,6 +5,7 @@
     <div class="mt-card-header">
         <div class="mt-pills">
             <span id="mg_rp_proxy_pill" class="mt-pill mt-pill-muted">动态代理规则集检测中...</span>
+            <span id="mg_watcher_pill" class="mt-pill mt-pill-muted" style="display:none;"></span>
             <span id="mg_rp_ip_pill" class="mt-pill mt-pill-muted" style="display:none;"></span>
             <span id="mg_match_hits_pill" class="mt-pill mt-pill-warn" style="display:none;"></span>
         </div>
@@ -199,6 +200,18 @@
         } else {
             pPill.className = "mt-pill mt-pill-warn";
             pPill.textContent = "⚠️ 动态规则集未挂载（请保存并应用）";
+        }
+
+        var wPill = document.getElementById("mg_watcher_pill");
+        if (wPill) {
+            wPill.style.display = "inline-flex";
+            if (pr.watcher_running) {
+                wPill.className = "mt-pill mt-pill-ok";
+                wPill.textContent = "⚡ 实时日志流捕获运行中";
+            } else {
+                wPill.className = "mt-pill mt-pill-muted";
+                wPill.textContent = "⏸️ 实时捕获未运行";
+            }
         }
 
         var ipPill = document.getElementById("mg_rp_ip_pill");

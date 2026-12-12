@@ -97,6 +97,7 @@ chmod +x /etc/init.d/mihomo_tuner \
     /usr/share/mihomo_tuner/mt_openclash.lua \
     /usr/share/mihomo_tuner/mt_openclash.rb \
     /usr/share/mihomo_tuner/mt_match_guard.lua \
+    /usr/share/mihomo_tuner/mt_match_watcher.lua \
     /usr/share/mihomo_tuner/mt_smart_csv.sh \
     /usr/share/mihomo_tuner/mt_model_mgr.sh
 
@@ -105,6 +106,6 @@ rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/
 /etc/init.d/rpcd reload 2>/dev/null || true
 /etc/init.d/mihomo_tuner enable 2>/dev/null || true
 /usr/bin/lua /usr/share/mihomo_tuner/mt_match_guard.lua sync >/dev/null 2>&1 || true
-/etc/init.d/mihomo_tuner start 2>/dev/null || true
+/etc/init.d/mihomo_tuner restart 2>/dev/null || /etc/init.d/mihomo_tuner start 2>/dev/null || true
 
 echo "Installation complete! Refresh the LuCI web UI under Services -> Mihomo 优化."

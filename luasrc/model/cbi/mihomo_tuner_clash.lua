@@ -231,6 +231,7 @@ o.placeholder = "如：香港|HK:1.25;日本|JP:1.15"
 
 function m.on_after_commit(self)
     luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh cron >/dev/null 2>&1")
+    luci.sys.call("/etc/init.d/mihomo_tuner reload >/dev/null 2>&1 &")
     luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_sync >/dev/null 2>&1 &")
 end
 

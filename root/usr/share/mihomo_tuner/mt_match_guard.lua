@@ -2,11 +2,13 @@
 
 local json = require "luci.jsonc"
 local uci = require "luci.model.uci".cursor()
+local ok_nixio, nixio = pcall(require, "nixio")
 
 local CONF = "mihomo_tuner"
 local LOGFILE = "/var/log/mihomo_tuner.log"
 local DATA_DIR = "/etc/mihomo_tuner"
 local DATA_FILE = "/etc/mihomo_tuner/match_records.json"
+local QUEUE_FILE = "/tmp/mt_match_queue.txt"
 local LOCK_FILE = "/var/run/mt_match_guard.lock"
 local RP_DIR = "/etc/openclash/rule_provider"
 local RP_PROXY_DOM = RP_DIR .. "/mt_match_proxy.yaml"
@@ -257,10 +259,10 @@ local function probe_domain(dom, ports, proxy_cfg)
         if tonumber(pt) == 80 then try_http = true; break end
     end
 
-    -- 1. Non-proxy direct probe
+    -- 1. Non-proxy direct probe (verify TLS cert so DNS-poisoned / hijacked IPs fail cleanly)
     if pub_ip then
         local dcmd = string.format(
-            "curl -s -o /dev/null -m 4 -k --resolve %s -w '%%{http_code}' %s",
+            "curl -s -o /dev/null -m 4 --resolve %s -w '%%{http_code}' %s",
             shell_quote(dom .. ":443:" .. pub_ip),
             shell_quote("https://" .. dom .. "/")
         )
@@ -275,10 +277,10 @@ local function probe_domain(dom, ports, proxy_cfg)
         end
     end
 
-    -- 2. Proxy probe (only strictly needed when direct failed, or always check to record proxy_code)
+    -- 2. Proxy probe (verify TLS cert consistently with direct probe)
     if proxy_cfg then
         local pcmd = string.format(
-            "curl -s -o /dev/null -m 5 -k -K %s -w '%%{http_code}' %s 2>/dev/null",
+            "curl -s -o /dev/null -m 5 -K %s -w '%%{http_code}' %s 2>/dev/null",
             shell_quote(proxy_cfg),
             shell_quote("https://" .. dom .. "/")
         )
@@ -423,6 +425,13 @@ local function sync_dynamic_providers(data)
     }
 end
 
+local function get_self_pid()
+    if ok_nixio and nixio and nixio.getpid then
+        return tostring(nixio.getpid())
+    end
+    return tostring(os.time())
+end
+
 local function acquire_lock()
     local f = io.open(LOCK_FILE, "r")
     if f then
@@ -432,10 +441,7 @@ local function acquire_lock()
             return false
         end
     end
-    -- Write a marker (using timestamp since Lua 5.1 has no getpid without nixio)
-    local p = io.popen("echo $$")
-    local pid = p and (p:read("*a") or ""):match("(%d+)") or "1"
-    if p then p:close() end
+    local pid = get_self_pid()
     local wf = io.open(LOCK_FILE, "w")
     if wf then wf:write(pid); wf:close() end
     return true
@@ -456,15 +462,139 @@ local function add_port(rec, port_num)
     end
 end
 
+local function record_match_hit(data, kind, key, dst_ip, port_num, now_str, now_ts)
+    if kind == "domain" then
+        local rec = data.domains[key]
+        local is_new = false
+        if not rec then
+            rec = {
+                hits = 0,
+                ports = {},
+                last_ip = "",
+                first_seen = now_str,
+                last_seen = now_str,
+                last_seen_ts = now_ts,
+                last_probe = "",
+                last_probe_ts = 0,
+                direct_code = 0,
+                proxy_code = 0,
+                status = "pending",
+                action = "none",
+                locked = false
+            }
+            data.domains[key] = rec
+            is_new = true
+        end
+        rec.hits = (rec.hits or 0) + 1
+        rec.last_seen = now_str
+        rec.last_seen_ts = now_ts
+        if dst_ip and dst_ip ~= "" then rec.last_ip = dst_ip end
+        add_port(rec, port_num)
+        return is_new
+    elseif kind == "ip" then
+        local rec = data.ips[key]
+        local is_new = false
+        if not rec then
+            rec = {
+                hits = 0,
+                ports = {},
+                first_seen = now_str,
+                last_seen = now_str,
+                last_seen_ts = now_ts,
+                last_probe = "",
+                last_probe_ts = 0,
+                direct_ok = false,
+                proxy_ok = false,
+                status = "pending",
+                action = "none",
+                locked = false
+            }
+            data.ips[key] = rec
+            is_new = true
+        end
+        rec.hits = (rec.hits or 0) + 1
+        rec.last_seen = now_str
+        rec.last_seen_ts = now_ts
+        add_port(rec, port_num)
+        return is_new
+    end
+    return false
+end
+
+local function drain_watcher_queue(data, now_str, now_ts)
+    local work_file = QUEUE_FILE .. ".work." .. get_self_pid()
+    if not os.rename(QUEUE_FILE, work_file) then
+        return 0, 0
+    end
+    local cap_doms, cap_ips = 0, 0
+    local f = io.open(work_file, "r")
+    if f then
+        for line in f:lines() do
+            local kind, raw_key, raw_port = line:match("^([^\t]+)\t([^\t]+)\t?(%d*)$")
+            local port_num = tonumber(raw_port) or 443
+            if kind == "domain" then
+                local dom = sanitize_domain(raw_key)
+                if dom and record_match_hit(data, "domain", dom, "", port_num, now_str, now_ts) then
+                    cap_doms = cap_doms + 1
+                end
+            elseif kind == "ip" then
+                local ip = sanitize_ip(raw_key)
+                if ip and record_match_hit(data, "ip", ip, ip, port_num, now_str, now_ts) then
+                    cap_ips = cap_ips + 1
+                end
+            end
+        end
+        f:close()
+    end
+    os.remove(work_file)
+    return cap_doms, cap_ips
+end
+
+-- Close lingering DIRECT connections for newly promoted proxy targets so browser reconnects immediately via proxy
+local function close_direct_conns_for(targets)
+    if type(targets) ~= "table" or #targets == 0 then return 0 end
+    local set = {}
+    for _, t in ipairs(targets) do set[tostring(t):lower()] = true end
+    local code, raw = api_request("GET", "/connections")
+    if code ~= 200 then return 0 end
+    local cdata = json.parse(raw)
+    if type(cdata) ~= "table" or type(cdata.connections) ~= "table" then return 0 end
+    local closed = 0
+    for _, c in ipairs(cdata.connections) do
+        local chains = c.chains or {}
+        local is_direct = false
+        for _, ch in ipairs(chains) do
+            if tostring(ch):upper() == "DIRECT" then is_direct = true; break end
+        end
+        if is_direct and c.id then
+            local meta = c.metadata or {}
+            local h = tostring(meta.host or ""):lower()
+            local ip = tostring(meta.destinationIP or ""):lower()
+            if (h ~= "" and set[h]) or (ip ~= "" and set[ip]) then
+                local dc = api_request("DELETE", "/connections/" .. tostring(c.id))
+                if dc >= 200 and dc < 300 then closed = closed + 1 end
+            end
+        end
+    end
+    return closed
+end
+
 local function cmd_scan(args)
     local reprobe_all = false
+    local from_watcher = false
     for _, a in ipairs(args) do
-        if a == "--reprobe-all" then reprobe_all = true end
+        if a == "--reprobe-all" then reprobe_all = true
+        elseif a == "--from-watcher" then from_watcher = true end
     end
 
     if not acquire_lock() then
         io.write(json.stringify({ status = "busy", message = "已有漏网流量扫描任务在运行" }))
         return
+    end
+
+    if from_watcher then
+        -- Brief 1s coalesce window to batch sub-resources triggered during the same page load
+        os.execute("sleep 1")
     end
 
     local ok, err = pcall(function()
@@ -476,9 +606,11 @@ local function cmd_scan(args)
         local auto_direct = (uci:get(CONF, "config", "match_auto_direct") or "0") == "1"
         local probe_ips_en = (uci:get(CONF, "config", "match_probe_ip") or "1") == "1"
 
-        -- 1. Capture MATCH connections from Mihomo API
+        -- 1a. Drain real-time MATCH log stream queue (captures millisecond SNI-RST / short connections)
+        local captured_doms, captured_ips = drain_watcher_queue(data, now_str, now_ts)
+
+        -- 1b. Also snapshot active MATCH connections from Mihomo API (long-lived connections fallback)
         local code, raw = api_request("GET", "/connections")
-        local captured_doms, captured_ips = 0, 0
         if code == 200 then
             local cdata = json.parse(raw)
             if type(cdata) == "table" and type(cdata.connections) == "table" then
@@ -493,55 +625,13 @@ local function cmd_scan(args)
                         local port_num = tonumber(meta.destinationPort or 0) or 0
 
                         if dom then
-                            local rec = data.domains[dom]
-                            if not rec then
-                                rec = {
-                                    hits = 0,
-                                    ports = {},
-                                    last_ip = "",
-                                    first_seen = now_str,
-                                    last_seen = now_str,
-                                    last_seen_ts = now_ts,
-                                    last_probe = "",
-                                    last_probe_ts = 0,
-                                    direct_code = 0,
-                                    proxy_code = 0,
-                                    status = "pending",
-                                    action = "none",
-                                    locked = false
-                                }
-                                data.domains[dom] = rec
+                            if record_match_hit(data, "domain", dom, dst_ip, port_num, now_str, now_ts) then
                                 captured_doms = captured_doms + 1
                             end
-                            rec.hits = (rec.hits or 0) + 1
-                            rec.last_seen = now_str
-                            rec.last_seen_ts = now_ts
-                            if dst_ip then rec.last_ip = dst_ip end
-                            add_port(rec, port_num)
                         elseif dst_ip then
-                            local rec = data.ips[dst_ip]
-                            if not rec then
-                                rec = {
-                                    hits = 0,
-                                    ports = {},
-                                    first_seen = now_str,
-                                    last_seen = now_str,
-                                    last_seen_ts = now_ts,
-                                    last_probe = "",
-                                    last_probe_ts = 0,
-                                    direct_ok = false,
-                                    proxy_ok = false,
-                                    status = "pending",
-                                    action = "none",
-                                    locked = false
-                                }
-                                data.ips[dst_ip] = rec
+                            if record_match_hit(data, "ip", dst_ip, dst_ip, port_num, now_str, now_ts) then
                                 captured_ips = captured_ips + 1
                             end
-                            rec.hits = (rec.hits or 0) + 1
-                            rec.last_seen = now_str
-                            rec.last_seen_ts = now_ts
-                            add_port(rec, port_num)
                         end
                     end
                 end
@@ -651,8 +741,10 @@ local function cmd_scan(args)
         if rules_changed or reprobe_all or (not f_check) then
             sync_info = sync_dynamic_providers(data)
             if #newly_proxied > 0 then
-                log(string.format("已动态热加载 Mihomo 规则集：代理域名 %d 条 / 代理 IP %d 条 / 直连域名 %d 条",
-                    sync_info.proxy_domains, sync_info.proxy_ips, sync_info.direct_domains))
+                local closed = close_direct_conns_for(newly_proxied)
+                log(string.format("已动态热加载 Mihomo 规则集：代理域名 %d 条 / 代理 IP %d 条 / 直连域名 %d 条%s",
+                    sync_info.proxy_domains, sync_info.proxy_ips, sync_info.direct_domains,
+                    closed > 0 and string.format("（已切断 %d 条旧直连）", closed) or ""))
             end
         end
 
@@ -668,6 +760,15 @@ local function cmd_scan(args)
     end)
 
     release_lock()
+    -- If more items were queued by watcher while we were probing, trigger one follow-up pass
+    local qf = io.open(QUEUE_FILE, "r")
+    if qf then
+        local sz = qf:seek("end") or 0
+        qf:close()
+        if sz > 0 then
+            os.execute("/usr/bin/lua /usr/share/mihomo_tuner/mt_match_guard.lua scan --from-watcher >/dev/null 2>&1 &")
+        end
+    end
     if not ok then
         io.write(json.stringify({ status = "error", message = tostring(err) }))
     end
@@ -835,6 +936,7 @@ local function cmd_status()
         ip_active = false, ip_count = 0,
         direct_active = false, direct_count = 0,
         probe_listener = is_probe_listener_up(),
+        watcher_running = (os.execute("pgrep -f mt_match_watcher.lua >/dev/null 2>&1") == 0),
         hits = {}
     }
     local pcode, praw = api_request("GET", "/providers/rules")
