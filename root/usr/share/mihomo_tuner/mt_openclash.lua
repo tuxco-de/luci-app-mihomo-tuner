@@ -250,6 +250,35 @@ local function inspect_smart_yaml(yaml_path)
     return map
 end
 
+local function inspect_groups_yaml(yaml_path, match_cfg_arg)
+    local list = {}
+    if not yaml_path then return list end
+    local cmd = "ruby " .. shell_quote(OC_RB) .. " inspect_groups " .. shell_quote(yaml_path) .. " " .. shell_quote(match_cfg_arg or "") .. " 2>/dev/null"
+    local p = io.popen(cmd)
+    if not p then return list end
+    for line in p:lines() do
+        local cols = {}
+        for col in (line .. "\t"):gmatch("([^\t]*)\t") do
+            cols[#cols + 1] = col
+        end
+        local name = cols[1]
+        if name and name ~= "" then
+            list[#list + 1] = {
+                name = name,
+                type = cols[2] or "",
+                disabled = (cols[3] == "1"),
+                rule_count = tonumber(cols[4]) or 0,
+                parent_count = tonumber(cols[5]) or 0,
+                protected = (cols[6] == "1"),
+                protect_reason = cols[7] or "",
+                rules_preview = cols[8] or ""
+            }
+        end
+    end
+    p:close()
+    return list
+end
+
 local function cmd_status()
     local oc_installed = (uci:get("openclash", "config", "enable") ~= nil) or (io.open("/etc/init.d/openclash", "r") ~= nil)
     local vcode, vraw = api_request("GET", "/version")
@@ -272,6 +301,12 @@ local function cmd_status()
 
     local runtime_yaml = get_runtime_yaml()
     local yaml_smart = inspect_smart_yaml(runtime_yaml)
+    local match_guard_en = uci:get(CONF, "config", "match_guard_enable") or "1"
+    local match_target = uci:get(CONF, "config", "match_proxy_target") or ""
+    local match_auto_dir = uci:get(CONF, "config", "match_auto_direct") or "0"
+    local match_cfg_arg = tostring(match_guard_en) .. "|" .. tostring(match_target) .. "|" .. tostring(match_auto_dir)
+    local groups_inventory = inspect_groups_yaml(runtime_yaml, match_cfg_arg)
+    local live_group_map = {}
     local smart_groups = {}
     local all_groups = { "DIRECT", "REJECT" }
     local group_seen = { DIRECT = true, REJECT = true }
@@ -283,6 +318,13 @@ local function cmd_status()
             if gdata and type(gdata.proxies) == "table" then
                 for _, g in ipairs(gdata.proxies) do
                     local gname = g.name or ""
+                    if gname ~= "" then
+                        live_group_map[gname] = {
+                            now = g.now or "",
+                            alive = g.alive and true or false,
+                            all_count = type(g.all) == "table" and #g.all or 0
+                        }
+                    end
                     if gname ~= "" and not group_seen[gname] then
                         group_seen[gname] = true
                         all_groups[#all_groups + 1] = gname
@@ -305,6 +347,25 @@ local function cmd_status()
                     end
                 end
             end
+        end
+    end
+
+    local disabled_groups_count = 0
+    local shelved_rules_count = 0
+    for _, gi in ipairs(groups_inventory) do
+        local lg = live_group_map[gi.name]
+        if lg then
+            gi.now = lg.now
+            gi.alive = lg.alive
+            gi.all_count = lg.all_count
+        else
+            gi.now = ""
+            gi.alive = false
+            gi.all_count = 0
+        end
+        if gi.disabled then
+            disabled_groups_count = disabled_groups_count + 1
+            shelved_rules_count = shelved_rules_count + (gi.rule_count or 0)
         end
     end
 
@@ -377,6 +438,9 @@ local function cmd_status()
         },
         smart_groups = smart_groups,
         all_groups = all_groups,
+        groups_inventory = groups_inventory,
+        disabled_groups_count = disabled_groups_count,
+        shelved_rules_count = shelved_rules_count,
         match_proxy_active = match_proxy_active,
         match_proxy_count = match_proxy_count,
         rule_hits = rule_hits,

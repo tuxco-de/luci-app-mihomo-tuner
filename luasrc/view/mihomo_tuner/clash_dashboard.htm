@@ -8,6 +8,7 @@
             <span id="ce_lgbm_pill" class="mt-pill mt-pill-purple" style="display:none;"></span>
             <span id="ce_conn_pill" class="mt-pill mt-pill-info" style="display:none;"></span>
             <span id="ce_rule_pill" class="mt-pill mt-pill-info" style="display:none;"></span>
+            <span id="ce_shelved_pill" class="mt-pill mt-pill-warn" style="display:none;"></span>
         </div>
         <div class="mt-actions">
             <button type="button" class="mt-btn mt-btn-primary" onclick="ceSyncNow(this)">
@@ -43,8 +44,14 @@
         var lgbmPill = document.getElementById("ce_lgbm_pill");
         var connPill = document.getElementById("ce_conn_pill");
         var rulePill = document.getElementById("ce_rule_pill");
+        var shelvedPill = document.getElementById("ce_shelved_pill");
         var cfProxEl = document.getElementById("ce_cf_proxies_inline");
         var grid = document.getElementById("ce_smart_grid");
+
+        window.mtLastDashStatus = oc;
+        if (window.mtRenderGroupPanel) {
+            window.mtRenderGroupPanel(oc);
+        }
 
         if (!oc || !oc.running) {
             corePill.className = "mt-pill mt-pill-warn";
@@ -52,6 +59,7 @@
             lgbmPill.style.display = "none";
             connPill.style.display = "none";
             rulePill.style.display = "none";
+            shelvedPill.style.display = "none";
             grid.innerHTML = '<div class="mt-tile" style="color:var(--mt-text-muted);">Mihomo 当前未运行，启动后将自动展示 Smart 策略组与模型状态。</div>';
             return;
         }
@@ -78,6 +86,13 @@
         } else {
             rulePill.className = "mt-pill mt-pill-muted";
             rulePill.textContent = "漏网动态规则未挂载";
+        }
+
+        if (oc.disabled_groups_count && oc.disabled_groups_count > 0) {
+            shelvedPill.style.display = "inline-flex";
+            shelvedPill.textContent = "⏸️ 已停用 " + oc.disabled_groups_count + " 个策略组 (跳过 " + (oc.shelved_rules_count || 0) + " 条规则)";
+        } else {
+            shelvedPill.style.display = "none";
         }
 
         var nodes = oc.proxy_nodes || [];

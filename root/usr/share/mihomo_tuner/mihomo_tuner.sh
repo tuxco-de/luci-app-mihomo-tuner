@@ -1044,8 +1044,10 @@ oc_patch_file() {
 
     local hosts_tmp="/tmp/mt_oc_hosts.$$"
     local smart_tmp="/tmp/mt_oc_smart.$$"
+    local disabled_tmp="/tmp/mt_oc_disabled_groups.$$"
     : > "$hosts_tmp"
     : > "$smart_tmp"
+    : > "$disabled_tmp"
 
     # Discover CF proxy node domains strictly from OpenClash proxies
     if [ "$oc_enable" -eq 1 ] && { [ "$oc_sync_hosts" -eq 1 ] || [ "$smart_boost_cf" -eq 1 ]; }; then
@@ -1111,11 +1113,20 @@ oc_patch_file() {
         match_cfg_arg="1|${match_target}|${match_auto_dir}"
     fi
 
+    # Collect temporarily disabled proxy-groups (Mode A: shelve group + skip referencing rules)
+    if [ "$oc_enable" -eq 1 ]; then
+        _collect_disabled_grp_cb() {
+            local g="$1"
+            [ -n "$g" ] && printf '%s\n' "$g" >> "$disabled_tmp"
+        }
+        config_list_foreach config disabled_groups _collect_disabled_grp_cb
+    fi
+
     local patch_res
     patch_res=$(ruby "$OC_RB" patch "$target_yaml" "$opt_v4" "$opt_v6" "$oc_sync_hosts" \
-        "$hosts_tmp" "$smart_tmp" "$match_cfg_arg" 2>&1)
+        "$hosts_tmp" "$smart_tmp" "$match_cfg_arg" "$disabled_tmp" 2>&1)
     local rc=$?
-    rm -f "$hosts_tmp" "$smart_tmp"
+    rm -f "$hosts_tmp" "$smart_tmp" "$disabled_tmp"
     [ "$rc" -eq 0 ] && printf '%s' "$patch_res"
     return "$rc"
 }

@@ -1068,3 +1068,190 @@ body.mt-ui .cbi-button-remove {
 .mt-toast-info { background: #0284c7; }
 .mt-toast-warn { background: #d97706; }
 .mt-toast-err  { background: #dc2626; }
+
+/* Proxy-Group Temporary Shelving Panel (Mode A) */
+.mt-grp-search {
+    min-width: 190px;
+    max-width: 240px;
+    padding: 5px 10px !important;
+    font-size: 0.84rem !important;
+}
+
+.mt-grp-hint {
+    margin-top: 10px;
+    padding: 9px 12px;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: var(--mt-text-muted);
+    background: var(--mt-surface-alt);
+    border: 1px solid var(--mt-border);
+    border-radius: var(--mt-radius-sm);
+}
+
+.mt-group-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.mt-grp-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 11px 13px;
+    background: var(--mt-surface);
+    border: 1px solid var(--mt-border);
+    border-radius: var(--mt-radius-md);
+    transition: border-color 0.16s ease, background 0.16s ease, opacity 0.16s ease;
+}
+
+.mt-grp-item:hover {
+    border-color: var(--mt-border-strong);
+    background: var(--mt-surface-hover);
+}
+
+.mt-grp-item.is-shelved {
+    border-color: rgba(217, 119, 6, 0.45);
+    background: var(--mt-warn-soft);
+}
+
+.mt-grp-item.is-protected {
+    opacity: 0.82;
+    background: var(--mt-surface-alt);
+}
+
+.mt-grp-item.is-busy {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.mt-grp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.mt-grp-name-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+}
+
+.mt-grp-name {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: var(--mt-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mt-grp-body {
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: var(--mt-text-muted);
+}
+
+.mt-grp-meta code {
+    font-family: var(--mt-mono);
+    font-size: 0.76rem;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--mt-surface-alt);
+    color: var(--mt-text);
+}
+
+.mt-grp-meta-warn {
+    color: var(--mt-warn);
+    font-weight: 600;
+}
+
+.mt-grp-meta-muted {
+    color: var(--mt-text-muted);
+}
+
+.mt-grp-preview {
+    font-family: var(--mt-mono);
+    font-size: 0.74rem;
+    color: var(--mt-text-muted);
+    background: var(--mt-surface-alt);
+    border: 1px solid var(--mt-border);
+    border-radius: 5px;
+    padding: 3px 7px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mt-grp-lock {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 999px;
+    color: var(--mt-text-muted);
+    background: var(--mt-surface);
+    border: 1px solid var(--mt-border);
+    white-space: nowrap;
+}
+
+.mt-grp-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px 3px 4px;
+    border-radius: 999px;
+    border: 1px solid var(--mt-border);
+    background: var(--mt-surface);
+    cursor: pointer;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--mt-text);
+    white-space: nowrap;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.mt-grp-switch:hover {
+    border-color: var(--mt-primary);
+}
+
+.mt-grp-switch.is-off {
+    border-color: rgba(217, 119, 6, 0.45);
+    color: var(--mt-warn);
+}
+
+.mt-grp-switch-track {
+    position: relative;
+    display: inline-block;
+    width: 30px;
+    height: 17px;
+    border-radius: 999px;
+    background: #94a3b8;
+    transition: background 0.18s ease;
+}
+
+.mt-grp-switch.is-on .mt-grp-switch-track {
+    background: var(--mt-primary);
+}
+
+.mt-grp-switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    transition: transform 0.18s ease;
+}
+
+.mt-grp-switch.is-on .mt-grp-switch-knob {
+    transform: translateX(13px);
+}

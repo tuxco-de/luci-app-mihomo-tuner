@@ -105,6 +105,8 @@ function index()
     entry({"admin", "services", "mihomo_tuner", "oc_sync"}, call("action_oc_sync")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "oc_close_conns"}, call("action_oc_close_conns")).leaf = true
     entry({"admin", "services", "mihomo_tuner", "oc_flush_smart"}, call("action_oc_flush_smart")).leaf = true
+    entry({"admin", "services", "mihomo_tuner", "oc_toggle_group"}, call("action_oc_toggle_group")).leaf = true
+    entry({"admin", "services", "mihomo_tuner", "oc_restore_all_groups"}, call("action_oc_restore_all_groups")).leaf = true
 
     -- MATCH Guard APIs
     entry({"admin", "services", "mihomo_tuner", "match_status"}, call("action_match_status")).leaf = true
@@ -362,6 +364,106 @@ function action_oc_flush_smart()
             message = "刷新 Smart 缓存失败，请确认 OpenClash 正在运行"
         })
     end
+end
+
+function action_oc_toggle_group()
+    luci.http.prepare_content("application/json")
+    local group = (luci.http.formvalue("group") or ""):gsub("[\r\n\t]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local disable_req = (luci.http.formvalue("disabled") == "1")
+    if group == "" then
+        luci.http.write_json({ status = "error", message = "无效的策略组名称" })
+        return
+    end
+
+    -- Pre-check protection & rule count before mutating UCI
+    local rule_cnt = 0
+    local p = io.popen("/usr/bin/lua /usr/share/mihomo_tuner/mt_openclash.lua status 2>/dev/null")
+    local raw = p and p:read("*a") or ""
+    if p then p:close() end
+    local st = json.parse(raw)
+    if type(st) == "table" and type(st.groups_inventory) == "table" then
+        for _, gi in ipairs(st.groups_inventory) do
+            if gi.name == group then
+                rule_cnt = gi.rule_count or 0
+                if disable_req and gi.protected then
+                    luci.http.write_json({
+                        status = "error",
+                        message = "策略组「" .. group .. "」受保护（" .. (gi.protect_reason or "核心依赖") .. "），不可停用"
+                    })
+                    return
+                end
+                break
+            end
+        end
+    end
+
+    local u = require "luci.model.uci".cursor()
+    local oc_en = u:get("mihomo_tuner", "config", "oc_enable") or "1"
+    if disable_req and oc_en ~= "1" then
+        luci.http.write_json({ status = "error", message = "请先开启「启用 Mihomo 深度增强」开关" })
+        return
+    end
+
+    local cur = u:get_list("mihomo_tuner", "config", "disabled_groups")
+    if type(cur) ~= "table" then cur = {} end
+    local next_list = {}
+    local seen = {}
+    for _, item in ipairs(cur) do
+        local s = tostring(item or "")
+        if s ~= "" and s ~= group and not seen[s] then
+            seen[s] = true
+            next_list[#next_list + 1] = s
+        end
+    end
+    if disable_req then
+        next_list[#next_list + 1] = group
+    end
+
+    if #next_list > 0 then
+        u:set_list("mihomo_tuner", "config", "disabled_groups", next_list)
+    else
+        u:delete("mihomo_tuner", "config", "disabled_groups")
+    end
+    u:commit("mihomo_tuner")
+
+    local rc = sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_sync >/dev/null 2>&1")
+    if rc ~= 0 then
+        -- Rollback UCI list on patch failure
+        if #cur > 0 then
+            u:set_list("mihomo_tuner", "config", "disabled_groups", cur)
+        else
+            u:delete("mihomo_tuner", "config", "disabled_groups")
+        end
+        u:commit("mihomo_tuner")
+        luci.http.write_json({ status = "error", message = "热修补 Mihomo 配置失败，已自动回滚" })
+        return
+    end
+
+    local msg
+    if disable_req then
+        msg = "已临时停用「" .. group .. "」并跳过 " .. rule_cnt .. " 条对应规则，Mihomo 已无感热重载！"
+    else
+        msg = "已恢复「" .. group .. "」及其 " .. rule_cnt .. " 条规则，Mihomo 已无感热重载！"
+    end
+    luci.http.write_json({
+        status = "ok",
+        group = group,
+        disabled = disable_req,
+        rule_count = rule_cnt,
+        message = msg
+    })
+end
+
+function action_oc_restore_all_groups()
+    luci.http.prepare_content("application/json")
+    local u = require "luci.model.uci".cursor()
+    u:delete("mihomo_tuner", "config", "disabled_groups")
+    u:commit("mihomo_tuner")
+    local rc = sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_sync >/dev/null 2>&1")
+    luci.http.write_json({
+        status = (rc == 0) and "ok" or "error",
+        message = (rc == 0) and "已恢复全部已停用的策略组及对应规则，Mihomo 已无感热重载！" or "恢复失败，请查看日志"
+    })
 end
 
 function action_match_status()

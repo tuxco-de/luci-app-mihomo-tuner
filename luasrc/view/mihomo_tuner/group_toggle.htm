@@ -1,0 +1,220 @@
+<%+cbi/valueheader%>
+
+<div class="mt-card">
+    <div class="mt-card-header">
+        <div class="mt-pills">
+            <span id="gt_total_pill" class="mt-pill mt-pill-info">策略组: -</span>
+            <span id="gt_disabled_pill" class="mt-pill mt-pill-muted">已停用: 0</span>
+        </div>
+        <div class="mt-actions">
+            <input type="text" id="gt_filter_input" class="mt-input mt-grp-search" placeholder="筛选策略组名称或规则..." oninput="gtFilterGroups()" />
+            <button type="button" id="gt_restore_all_btn" class="mt-btn mt-btn-warn" style="display:none;" onclick="gtRestoreAll(this)">
+                ↩️ 恢复全部停用组
+            </button>
+        </div>
+    </div>
+
+    <div class="mt-grp-hint">
+        停用策略组时将采用 <b>模式 A（无损暂存）</b>：从运行配置中暂时摘除该策略组及指向它的规则，原流量将自然落入后续规则 / <code>MATCH</code>（可由「漏网流量优化」按需动态接管）；重新打开开关即可按原位置无损恢复。
+    </div>
+
+    <div id="gt_group_grid" class="mt-group-grid">
+        <div class="mt-tile" style="color:var(--mt-text-muted);">正在加载策略组列表...</div>
+    </div>
+</div>
+
+<script type="text/javascript">//<![CDATA[
+(function() {
+    var esc = window.mtEsc;
+    var showToast = window.mtToast;
+    var cachedGroups = [];
+    var busyMap = {};
+
+    function sortGroups(list) {
+        return list.slice().sort(function(a, b) {
+            // 1. Disabled (shelved) first
+            if (!!a.disabled !== !!b.disabled) return a.disabled ? -1 : 1;
+            // 2. Non-protected before protected
+            if (!!a.protected !== !!b.protected) return a.protected ? 1 : -1;
+            // 3. Groups with referencing rules first (higher count first)
+            var rc = (b.rule_count || 0) - (a.rule_count || 0);
+            if (rc !== 0) return rc;
+            return String(a.name || "").localeCompare(String(b.name || ""));
+        });
+    }
+
+    function renderGrid() {
+        var grid = document.getElementById("gt_group_grid");
+        var filterInput = document.getElementById("gt_filter_input");
+        var kw = filterInput ? filterInput.value.trim().toLowerCase() : "";
+
+        if (!cachedGroups || cachedGroups.length === 0) {
+            grid.innerHTML = '<div class="mt-tile" style="color:var(--mt-text-muted);">未发现可管理的策略组，请确认 Mihomo 正在运行。</div>';
+            return;
+        }
+
+        var sorted = sortGroups(cachedGroups);
+        var shown = [];
+        for (var i = 0; i < sorted.length; i++) {
+            var g = sorted[i];
+            if (kw) {
+                var hay = ((g.name || "") + " " + (g.type || "") + " " + (g.rules_preview || "")).toLowerCase();
+                if (hay.indexOf(kw) === -1) continue;
+            }
+            shown.push(g);
+        }
+
+        if (shown.length === 0) {
+            grid.innerHTML = '<div class="mt-tile" style="color:var(--mt-text-muted);">没有匹配「' + esc(kw) + '」的策略组。</div>';
+            return;
+        }
+
+        var html = "";
+        for (var j = 0; j < shown.length; j++) {
+            var item = shown[j];
+            var isOff = !!item.disabled;
+            var isProt = !!item.protected && !isOff;
+            var isBusy = !!busyMap[item.name];
+            var cls = "mt-grp-item" + (isOff ? " is-shelved" : "") + (isProt ? " is-protected" : "") + (isBusy ? " is-busy" : "");
+
+            var rightCtrl = "";
+            if (isProt) {
+                rightCtrl = '<span class="mt-grp-lock" title="' + esc(item.protect_reason || "受保护策略组") + '">🔒 受保护</span>';
+            } else {
+                var checked = !isOff;
+                rightCtrl =
+                    '<button type="button" class="mt-grp-switch ' + (checked ? 'is-on' : 'is-off') + '" ' +
+                        'data-group="' + esc(item.name) + '" data-next-disabled="' + (checked ? '1' : '0') + '" ' +
+                        (isBusy ? 'disabled="disabled" ' : '') +
+                        'title="' + (checked ? '点击暂时停用该策略组及对应规则' : '点击立即恢复该策略组及对应规则') + '" ' +
+                        'onclick="gtToggleGroup(this)">' +
+                        '<span class="mt-grp-switch-track"><span class="mt-grp-switch-knob"></span></span>' +
+                        '<span class="mt-grp-switch-txt">' + (isBusy ? '处理中' : (checked ? '生效中' : '已停用')) + '</span>' +
+                    '</button>';
+            }
+
+            var metaLine = "";
+            if (isOff) {
+                metaLine = '<span class="mt-grp-meta-warn">已暂存并跳过 <b>' + (item.rule_count || 0) + '</b> 条关联规则（点击开关恢复）</span>';
+            } else if (isProt) {
+                metaLine = '<span class="mt-grp-meta-muted">' + esc(item.protect_reason || "核心依赖") +
+                    (item.rule_count > 0 ? (' · ' + item.rule_count + ' 条规则') : '') + '</span>';
+            } else {
+                var rtxt = item.rule_count > 0
+                    ? ('关联 <b>' + item.rule_count + '</b> 条规则')
+                    : '无直接规则引用';
+                var nowTxt = item.now ? (' · 当前 <code>' + esc(item.now) + '</code>') : '';
+                metaLine = '<span class="mt-grp-meta">' + rtxt + nowTxt + '</span>';
+            }
+
+            var previewHtml = "";
+            if (item.rules_preview) {
+                previewHtml = '<div class="mt-grp-preview" title="' + esc(item.rules_preview) + '">' + esc(item.rules_preview) + '</div>';
+            }
+
+            html += '<div class="' + cls + '">' +
+                '<div class="mt-grp-head">' +
+                    '<div class="mt-grp-name-wrap">' +
+                        '<span class="mt-grp-name">' + esc(item.name) + '</span>' +
+                        (item.type ? '<span class="mt-tag">' + esc(item.type) + '</span>' : '') +
+                    '</div>' +
+                    rightCtrl +
+                '</div>' +
+                '<div class="mt-grp-body">' + metaLine + '</div>' +
+                previewHtml +
+            '</div>';
+        }
+        grid.innerHTML = html;
+    }
+
+    window.mtRenderGroupPanel = function(oc) {
+        var totalPill = document.getElementById("gt_total_pill");
+        var disPill = document.getElementById("gt_disabled_pill");
+        var restoreBtn = document.getElementById("gt_restore_all_btn");
+
+        if (!oc || !oc.running) {
+            cachedGroups = [];
+            totalPill.textContent = "策略组: -";
+            disPill.className = "mt-pill mt-pill-muted";
+            disPill.textContent = "已停用: 0";
+            restoreBtn.style.display = "none";
+            renderGrid();
+            return;
+        }
+
+        cachedGroups = oc.groups_inventory || [];
+        var disCnt = oc.disabled_groups_count || 0;
+        var shRules = oc.shelved_rules_count || 0;
+
+        totalPill.textContent = "策略组: " + cachedGroups.length;
+        if (disCnt > 0) {
+            disPill.className = "mt-pill mt-pill-warn";
+            disPill.textContent = "已停用: " + disCnt + " 组 · 跳过 " + shRules + " 条规则";
+            restoreBtn.style.display = "inline-flex";
+        } else {
+            disPill.className = "mt-pill mt-pill-muted";
+            disPill.textContent = "已停用: 0";
+            restoreBtn.style.display = "none";
+        }
+
+        renderGrid();
+    };
+
+    window.gtFilterGroups = renderGrid;
+
+    window.gtToggleGroup = function(btn) {
+        var gname = btn.getAttribute("data-group") || "";
+        var nextDisabled = btn.getAttribute("data-next-disabled") || "0";
+        if (!gname || busyMap[gname]) return;
+
+        busyMap[gname] = true;
+        renderGrid();
+
+        var body = "group=" + encodeURIComponent(gname) + "&disabled=" + encodeURIComponent(nextDisabled);
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_toggle_group")%>', {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+            body: body
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+            delete busyMap[gname];
+            showToast(res.message || "操作完成", res.status === "ok" ? "ok" : "err");
+            if (window.mtReloadDashStatus) {
+                window.mtReloadDashStatus();
+            } else {
+                renderGrid();
+            }
+        })
+        .catch(function() {
+            delete busyMap[gname];
+            showToast("请求失败，请检查网络连接", "err");
+            renderGrid();
+        });
+    };
+
+    window.gtRestoreAll = function(btn) {
+        var orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "⏳ 恢复中...";
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_restore_all_groups")%>', { method: "POST" })
+            .then(function(r) { return r.json(); })
+            .then(function(res) {
+                btn.disabled = false;
+                btn.textContent = orig;
+                showToast(res.message || "已恢复全部策略组", res.status === "ok" ? "ok" : "err");
+                if (window.mtReloadDashStatus) window.mtReloadDashStatus();
+            })
+            .catch(function() {
+                btn.disabled = false;
+                btn.textContent = orig;
+                showToast("恢复失败", "err");
+            });
+    };
+
+    if (window.mtLastDashStatus) {
+        window.mtRenderGroupPanel(window.mtLastDashStatus);
+    }
+})();
+//]]></script>
+<%+cbi/valuefooter%>

@@ -33,7 +33,16 @@ o = s:option(DummyValue, "_clash_dash")
 o.rawhtml = true
 o.template = "mihomo_tuner/clash_dashboard"
 
--- 分组 2：LightGBM 模型与权重数据集双列工作台
+-- 分组 2：策略组临时停用（模式 A：跳过对应规则）
+s = m:section(TypedSection, "mihomo_tuner", translate("策略组临时停用（模式 A：跳过对应规则）"))
+s.anonymous = true
+s.addremove = false
+
+o = s:option(DummyValue, "_group_toggle")
+o.rawhtml = true
+o.template = "mihomo_tuner/group_toggle"
+
+-- 分组 3：LightGBM 模型与权重数据集双列工作台
 s = m:section(TypedSection, "mihomo_tuner", translate("LightGBM 模型与权重数据工作台"))
 s.anonymous = true
 s.addremove = false
