@@ -206,11 +206,9 @@
         busyMap[gname] = true;
         renderGrid();
 
-        var body = "group=" + encodeURIComponent(gname) + "&disabled=" + encodeURIComponent(nextDisabled);
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_toggle_group")%>', {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
-            body: body
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_toggle_group")%>', {
+            group: gname,
+            disabled: nextDisabled
         })
         .then(function(r) { return r.json(); })
         .then(function(res) {
@@ -233,7 +231,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳ 恢复中...";
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_restore_all_groups")%>', { method: "POST" })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_restore_all_groups")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;

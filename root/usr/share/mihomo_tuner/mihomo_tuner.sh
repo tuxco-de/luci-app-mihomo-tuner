@@ -400,8 +400,8 @@ run_speedtest_engine() {
 
     rm -f "$res_csv" "$tmp_log"
     touch "$res_csv" "$tmp_log"
-    chown nobody:nogroup "$res_csv" "$tmp_log" 2>/dev/null || true
-    chmod 666 "$res_csv" "$tmp_log" 2>/dev/null || true
+    chown nobody:nogroup "$res_csv" "$tmp_log" 2>/dev/null || chown nobody "$res_csv" "$tmp_log" 2>/dev/null || true
+    chmod 644 "$res_csv" "$tmp_log" 2>/dev/null || true
 
     local phase_key="testing_v4"
     [ "$label" = "IPv6" ] && phase_key="testing_v6"
@@ -423,6 +423,8 @@ run_speedtest_engine() {
     local cfst_pid=$!
     echo "$cfst_pid" > "$CHILD_PID_FILE"
     local elapsed=0
+    local last_logged_prog=""
+    local last_log_elapsed=0
 
     while kill -0 "$cfst_pid" 2>/dev/null; do
         sleep 2
@@ -437,11 +439,18 @@ run_speedtest_engine() {
             prog="${prog:+$prog }$dl_info"
         fi
         if [ -n "$prog" ]; then
-            log "[$label] 测速中 (${elapsed}s): $prog"
             set_state "$phase_key" "$label 测速中 (${elapsed}s): $prog"
+            if [ "$prog" != "$last_logged_prog" ] && [ $((elapsed - last_log_elapsed)) -ge 6 ]; then
+                log "[$label] 测速中 (${elapsed}s): $prog"
+                last_logged_prog="$prog"
+                last_log_elapsed="$elapsed"
+            fi
         else
-            log "[$label] 正在进行 TCP 延迟与握手探测... (${elapsed}s)"
             set_state "$phase_key" "$label TCP 延迟与握手探测中 (${elapsed}s)..."
+            if [ $((elapsed - last_log_elapsed)) -ge 10 ]; then
+                log "[$label] 正在进行 TCP 延迟与握手探测... (${elapsed}s)"
+                last_log_elapsed="$elapsed"
+            fi
         fi
     done
 
@@ -556,58 +565,58 @@ select_optimal_ip() {
                     }
                 ' "$csv" | sort | cut -d'|' -f2-)
 
-                local line
-                for line in $cand_lines; do
+                if [ -n "$cand_lines" ]; then
                     local c_ip c_lat c_spd c_colo
-                    c_ip=$(echo "$line" | cut -d'|' -f1)
-                    c_lat=$(echo "$line" | cut -d'|' -f2)
-                    c_spd=$(echo "$line" | cut -d'|' -f3)
-                    c_colo=$(echo "$line" | cut -d'|' -f4)
+                    while IFS='|' read -r c_ip c_lat c_spd c_colo; do
+                        [ -z "$c_ip" ] && continue
 
-                    if [ -z "$c_colo" ] || [ "$c_colo" = "N/A" ]; then
-                        local info real_colo
-                        info=$(get_ip_info "$c_ip")
-                        real_colo=$(echo "$info" | cut -d'|' -f1)
-                        [ "$real_colo" != "N/A" ] && [ -n "$real_colo" ] && c_colo="$real_colo"
-                    fi
+                        if [ -z "$c_colo" ] || [ "$c_colo" = "N/A" ]; then
+                            local info real_colo
+                            info=$(get_ip_info "$c_ip")
+                            real_colo=${info%%|*}
+                            [ "$real_colo" != "N/A" ] && [ -n "$real_colo" ] && c_colo="$real_colo"
+                        fi
 
-                    local match=0
-                    case "$priority_region" in
-                        AUTO)
-                            case "$c_colo" in
-                                NRT|HND|KIX|SIN|HKG|TPE|ICN|BKK) match=1 ;;
-                                *) match=0 ;;
-                            esac
-                            ;;
-                        NRT)
-                            case "$c_colo" in NRT|HND|KIX) match=1 ;; *) match=0 ;; esac
-                            ;;
-                        SIN)
-                            case "$c_colo" in SIN) match=1 ;; *) match=0 ;; esac
-                            ;;
-                        HKG)
-                            case "$c_colo" in HKG) match=1 ;; *) match=0 ;; esac
-                            ;;
-                        NONE|*)
-                            match=1
-                            ;;
-                    esac
-
-                    if [ "$match" -eq 0 ] && [ -n "$priority_ips" ]; then
-                        local p_net
-                        for p_net in $priority_ips; do
-                            if ip_matches_cidr "$c_ip" "$p_net"; then
+                        local match=0
+                        case "$priority_region" in
+                            AUTO)
+                                case "$c_colo" in
+                                    NRT|HND|KIX|SIN|HKG|TPE|ICN|BKK) match=1 ;;
+                                    *) match=0 ;;
+                                esac
+                                ;;
+                            NRT)
+                                case "$c_colo" in NRT|HND|KIX) match=1 ;; *) match=0 ;; esac
+                                ;;
+                            SIN)
+                                case "$c_colo" in SIN) match=1 ;; *) match=0 ;; esac
+                                ;;
+                            HKG)
+                                case "$c_colo" in HKG) match=1 ;; *) match=0 ;; esac
+                                ;;
+                            NONE|*)
                                 match=1
-                                break
-                            fi
-                        done
-                    fi
+                                ;;
+                        esac
 
-                    if [ "$match" -eq 1 ]; then
-                        locked_list="${locked_list}${c_ip}|${c_lat}|${c_spd}|${c_colo}|locked
+                        if [ "$match" -eq 0 ] && [ -n "$priority_ips" ]; then
+                            local p_net
+                            for p_net in $priority_ips; do
+                                if ip_matches_cidr "$c_ip" "$p_net"; then
+                                    match=1
+                                    break
+                                fi
+                            done
+                        fi
+
+                        if [ "$match" -eq 1 ]; then
+                            locked_list="${locked_list}${c_ip}|${c_lat}|${c_spd}|${c_colo}|locked
 "
-                    fi
-                done
+                        fi
+                    done <<EOF
+$cand_lines
+EOF
+                fi
             fi
 
             local lat_list
@@ -636,36 +645,35 @@ select_optimal_ip() {
         log "[$label] 正在使用实测域名 [$probe_domain] 验证候选节点可用性 (自动过滤 Error 1034 受限节点)..."
     fi
 
-    local entry
-    for entry in $ranked_list; do
+    if [ -n "$ranked_list" ]; then
         local c_ip c_lat c_spd c_colo c_tag
-        c_ip=$(echo "$entry" | cut -d'|' -f1 | tr -d '\r\n ')
-        c_lat=$(echo "$entry" | cut -d'|' -f2 | tr -d '\r\n ')
-        c_spd=$(echo "$entry" | cut -d'|' -f3 | tr -d '\r\n ')
-        c_colo=$(echo "$entry" | cut -d'|' -f4 | tr -d '\r\n ')
-        c_tag=$(echo "$entry" | cut -d'|' -f5 | tr -d '\r\n ')
-        [ -z "$c_ip" ] && continue
+        while IFS='|' read -r c_ip c_lat c_spd c_colo c_tag; do
+            c_ip=${c_ip%%[[:space:]]*}
+            [ -z "$c_ip" ] && continue
 
-        if [ -n "$probe_domain" ]; then
-            verify_edge_ip "$c_ip" "$probe_domain"
-            local vrc=$?
-            if [ "$vrc" -eq 1 ]; then
-                skipped_1034=$((skipped_1034 + 1))
-                log "[$label] 跳过受限边缘节点 $c_ip (触发 Cloudflare Error 1034 / Edge IP Restricted)"
-                continue
-            elif [ "$vrc" -eq 2 ]; then
-                log "[$label] 跳过不可达节点 $c_ip (HTTPS 实测连接超时或握手失败)"
-                continue
+            if [ -n "$probe_domain" ]; then
+                verify_edge_ip "$c_ip" "$probe_domain"
+                local vrc=$?
+                if [ "$vrc" -eq 1 ]; then
+                    skipped_1034=$((skipped_1034 + 1))
+                    log "[$label] 跳过受限边缘节点 $c_ip (触发 Cloudflare Error 1034 / Edge IP Restricted)"
+                    continue
+                elif [ "$vrc" -eq 2 ]; then
+                    log "[$label] 跳过不可达节点 $c_ip (HTTPS 实测连接超时或握手失败)"
+                    continue
+                fi
             fi
-        fi
 
-        chosen_ip="$c_ip"
-        chosen_lat="$c_lat"
-        chosen_speed="$c_spd"
-        chosen_colo="$c_colo"
-        chosen_tag="$c_tag"
-        break
-    done
+            chosen_ip="$c_ip"
+            chosen_lat="$c_lat"
+            chosen_speed="$c_spd"
+            chosen_colo="$c_colo"
+            chosen_tag="$c_tag"
+            break
+        done <<EOF
+$ranked_list
+EOF
+    fi
 
     case "$chosen_tag" in
         speed)
@@ -709,6 +717,7 @@ cleanup_run() {
         rm -f "$CHILD_PID_FILE"
     fi
     killall cfst 2>/dev/null || true
+    release_oc_lock
     rm -f "$PID_FILE" /tmp/cfst_pool_v4.txt /tmp/cfst_pool_v6.txt 2>/dev/null
     clear_state
 }
@@ -915,6 +924,39 @@ MG_LUA="/usr/share/mihomo_tuner/mt_match_guard.lua"
 CSV_SH="/usr/share/mihomo_tuner/mt_smart_csv.sh"
 OC_PROXY_CACHE="/tmp/mt_oc_proxy_nodes"
 OC_HOOK_FILE="/etc/openclash/custom/openclash_custom_overwrite.sh"
+OC_LOCK_DIR="/var/run/mt_oc_sync.lock.d"
+OC_LOCK_HELD=0
+
+acquire_oc_lock() {
+    local max_wait="${1:-20}"
+    local waited=0
+    mkdir -p /var/run 2>/dev/null || true
+    while true; do
+        if mkdir "$OC_LOCK_DIR" 2>/dev/null; then
+            echo "$$" > "${OC_LOCK_DIR}/pid"
+            OC_LOCK_HELD=1
+            return 0
+        fi
+        if [ -f "${OC_LOCK_DIR}/pid" ]; then
+            local old_pid
+            old_pid=$(cat "${OC_LOCK_DIR}/pid" 2>/dev/null)
+            if [ -n "$old_pid" ] && ! kill -0 "$old_pid" 2>/dev/null; then
+                rm -rf "$OC_LOCK_DIR" 2>/dev/null || true
+                continue
+            fi
+        fi
+        [ "$waited" -ge "$max_wait" ] && return 1
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+release_oc_lock() {
+    if [ "${OC_LOCK_HELD:-0}" -eq 1 ]; then
+        OC_LOCK_HELD=0
+        rm -rf "$OC_LOCK_DIR" 2>/dev/null || true
+    fi
+}
 
 get_openclash_runtime_yaml() {
     local running_cfg
@@ -995,6 +1037,7 @@ discover_oc_cf_proxies() {
     local raw_list
     raw_list=$(ruby "$OC_RB" discover "$yaml_path" 2>/dev/null)
     if [ -n "$raw_list" ]; then
+        local checked_ok=" " checked_bad=" "
         local old_ifs="$IFS"
         IFS='
 '
@@ -1004,8 +1047,25 @@ discover_oc_cf_proxies() {
             pname=$(printf '%s' "$row" | cut -d'|' -f1)
             psrv=$(printf '%s' "$row" | cut -d'|' -f2)
             ptype=$(printf '%s' "$row" | cut -d'|' -f3)
-            if [ -n "$psrv" ] && check_domain "$psrv"; then
-                printf '%s|%s|%s\n' "$pname" "$psrv" "$ptype" >> "$tmp_out"
+            if [ -n "$psrv" ]; then
+                case "$checked_ok" in
+                    *" $psrv "*)
+                        printf '%s|%s|%s\n' "$pname" "$psrv" "$ptype" >> "$tmp_out"
+                        ;;
+                    *)
+                        case "$checked_bad" in
+                            *" $psrv "*) ;;
+                            *)
+                                if check_domain "$psrv"; then
+                                    checked_ok="${checked_ok}${psrv} "
+                                    printf '%s|%s|%s\n' "$pname" "$psrv" "$ptype" >> "$tmp_out"
+                                else
+                                    checked_bad="${checked_bad}${psrv} "
+                                fi
+                                ;;
+                        esac
+                        ;;
+                esac
             fi
             IFS='
 '
@@ -1180,6 +1240,11 @@ sync_openclash() {
     config_get_bool oc_enable config oc_enable 1
     config_get_bool oc_close_conns config oc_close_conns 1
 
+    if ! acquire_oc_lock 20; then
+        log "[OpenClash联动] 警告：等待 OpenClash 同步锁超时，已跳过本次并发同步。"
+        return 1
+    fi
+
     if [ "$oc_enable" -eq 1 ]; then
         install_oc_overwrite_hook
     else
@@ -1189,6 +1254,7 @@ sync_openclash() {
     local patch_out
     patch_out=$(oc_patch_file "$runtime_yaml" "$refresh_proxies")
     if [ $? -ne 0 ]; then
+        release_oc_lock
         log "[OpenClash联动] 警告：写入运行时 YAML 失败，已跳过 OpenClash 热重载。"
         return 1
     fi
@@ -1209,6 +1275,7 @@ sync_openclash() {
             fi
         fi
     fi
+    release_oc_lock
     return 0
 }
 
@@ -1448,7 +1515,13 @@ case "$1" in
         sync_openclash "$cur_v4" "$cur_v6" "$cur_v4" "$cur_v6" "1" "1"
         ;;
     oc_patch)
-        oc_patch_file "$2" "0" >/dev/null
+        if acquire_oc_lock 20; then
+            trap 'release_oc_lock' EXIT INT TERM
+            oc_patch_file "$2" "0" >/dev/null
+            rc=$?
+            release_oc_lock
+            exit "$rc"
+        fi
         ;;
     oc_close_conns)
         config_load "$CONF"

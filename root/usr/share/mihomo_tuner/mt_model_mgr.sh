@@ -7,6 +7,7 @@ LOGFILE="${MT_LOGFILE:-/var/log/mihomo_tuner.log}"
 OC_LUA="/usr/share/mihomo_tuner/mt_openclash.lua"
 MAIN_SH="/usr/share/mihomo_tuner/mihomo_tuner.sh"
 KEEP_BACKUPS=3
+MAX_MODEL_BYTES=52428800
 
 log() {
     local msg="[$(date "+%Y-%m-%d %H:%M:%S")] [Model管理] $1"
@@ -32,6 +33,10 @@ validate_model_file() {
     sz=$(file_size_bytes "$f")
     if [ "${sz:-0}" -lt 2048 ]; then
         echo "模型文件过小 (${sz} 字节)，不是有效的 LightGBM 模型"
+        return 1
+    fi
+    if [ "${sz:-0}" -gt "$MAX_MODEL_BYTES" ]; then
+        echo "模型文件过大 (${sz} 字节，上限 50 MB)，已拒绝加载"
         return 1
     fi
 
@@ -206,10 +211,10 @@ cmd_install_url() {
     fi
 
     local tmp_dl="/tmp/.mt_model_dl.$$"
-    if ! curl -fsSL --connect-timeout 10 --max-time 90 -o "$tmp_dl" "$url" 2>/dev/null; then
+    if ! curl -fsSL --connect-timeout 10 --max-time 90 --max-filesize "$MAX_MODEL_BYTES" -o "$tmp_dl" "$url" 2>/dev/null; then
         rm -f "$tmp_dl"
-        log "下载 Model.bin 失败：${url}"
-        printf '{"status":"error","message":"模型下载失败，请检查地址或网络连通性"}\n'
+        log "下载 Model.bin 失败（或超过 50 MB 上限）：${url}"
+        printf '{"status":"error","message":"模型下载失败（或文件超过 50 MB 上限），请检查地址或网络连通性"}\n'
         return 1
     fi
 

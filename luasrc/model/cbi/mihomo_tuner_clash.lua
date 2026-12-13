@@ -1,17 +1,17 @@
 local json = require "luci.jsonc"
 
--- Dynamically read current Mihomo Smart group names for dropdown convenience
+-- Dynamically read current Mihomo Smart group names for dropdown convenience (lightweight /group API only)
 local function get_smart_group_names()
     local names = {}
-    local p = io.popen("/usr/bin/lua /usr/share/mihomo_tuner/mt_openclash.lua status 2>/dev/null")
+    local p = io.popen("/usr/bin/lua /usr/share/mihomo_tuner/mt_openclash.lua groups 2>/dev/null")
     if p then
         local raw = p:read("*a") or ""
         p:close()
         local data = json.parse(raw)
         if type(data) == "table" and type(data.smart_groups) == "table" then
             for _, g in ipairs(data.smart_groups) do
-                if g.name and g.name ~= "" then
-                    names[#names + 1] = g.name
+                if type(g) == "string" and g ~= "" then
+                    names[#names + 1] = g
                 end
             end
         end
@@ -230,9 +230,7 @@ o = s:option(Value, "policy_priority", translate("专属权重偏好 (policy-pri
 o.placeholder = "如：香港|HK:1.25;日本|JP:1.15"
 
 function m.on_after_commit(self)
-    luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh cron >/dev/null 2>&1")
     luci.sys.call("/etc/init.d/mihomo_tuner reload >/dev/null 2>&1 &")
-    luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_sync >/dev/null 2>&1 &")
 end
 
 return m

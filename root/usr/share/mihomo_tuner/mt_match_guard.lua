@@ -1,15 +1,18 @@
 #!/usr/bin/lua
 
+package.path = "/usr/share/mihomo_tuner/?.lua;" .. package.path
+
 local json = require "luci.jsonc"
 local uci = require "luci.model.uci".cursor()
-local ok_nixio, nixio = pcall(require, "nixio")
+local mt = require "mt_common"
 
 local CONF = "mihomo_tuner"
 local LOGFILE = "/var/log/mihomo_tuner.log"
 local DATA_DIR = "/etc/mihomo_tuner"
 local DATA_FILE = "/etc/mihomo_tuner/match_records.json"
 local QUEUE_FILE = "/tmp/mt_match_queue.txt"
-local LOCK_FILE = "/var/run/mt_match_guard.lock"
+local LOCK_DIR = "/var/run/mt_match_guard.lock.d"
+local GUARD_LUA = "/usr/share/mihomo_tuner/mt_match_guard.lua"
 local RP_DIR = "/etc/openclash/rule_provider"
 local RP_PROXY_DOM = RP_DIR .. "/mt_match_proxy.yaml"
 local RP_PROXY_IP  = RP_DIR .. "/mt_match_proxy_ip.yaml"
@@ -18,11 +21,16 @@ local RP_DIRECT_DOM = RP_DIR .. "/mt_match_direct.yaml"
 local MAX_DOMAINS = 400
 local MAX_IPS = 200
 local MAX_PROBES_PER_RUN = 15
+local MAX_REPROBE_PER_RUN = 45
+local PROBE_CONCURRENCY = 5
 local REPROBE_INTERVAL_SEC = 86400 -- 24h
+local HIT_FLUSH_INTERVAL_SEC = 1800 -- throttle pure hit-count flash writes to 30m
 
-local function shell_quote(s)
-    return "'" .. tostring(s or ""):gsub("'", "'\\''") .. "'"
-end
+local shell_quote = mt.shell_quote
+local is_private_or_reserved_ip = mt.is_private_or_reserved_ip
+local sanitize_domain = mt.sanitize_domain
+local sanitize_ip = mt.sanitize_ip
+local get_self_pid = mt.get_self_pid
 
 local function trim_log()
     local f = io.open(LOGFILE, "r")
@@ -49,34 +57,14 @@ local function log(msg)
     end
 end
 
-local function get_oc_api()
-    local port = uci:get("openclash", "config", "cn_port") or "9090"
-    if not tostring(port):match("^%d+$") then port = "9090" end
-    local secret = uci:get("openclash", "config", "dashboard_password") or ""
-    local auth = (secret ~= "") and ("-H " .. shell_quote("Authorization: Bearer " .. secret)) or ""
-    return "http://127.0.0.1:" .. port, auth
-end
-
 local function api_request(method, path, body)
-    local base, auth = get_oc_api()
-    local cmd = "curl -s -m 4 -X " .. shell_quote(method) .. " " .. auth
-    if body then
-        cmd = cmd .. " -H 'Content-Type: application/json' -d " .. shell_quote(body)
-    end
-    cmd = cmd .. " -w '\\n__HTTP:%{http_code}' " .. shell_quote(base .. path) .. " 2>/dev/null"
-    local p = io.popen(cmd)
-    if not p then return 0, "" end
-    local raw = p:read("*a") or ""
-    p:close()
-    local code = tonumber(raw:match("__HTTP:(%d+)%s*$")) or 0
-    local resp = raw:gsub("\n?__HTTP:%d+%s*$", "")
-    return code, resp
+    return mt.api_request(uci, method, path, body, 4)
 end
 
 local PROBE_LISTENER_PORT = "17899"
 
 local function is_probe_listener_up()
-    return (os.execute("netstat -tln 2>/dev/null | grep -q '127\\.0\\.0\\.1:" .. PROBE_LISTENER_PORT .. "[[:space:]]'") == 0)
+    return mt.exec_ok("netstat -tln 2>/dev/null | grep -q '127\\.0\\.0\\.1:" .. PROBE_LISTENER_PORT .. "[[:space:]]'")
 end
 
 -- Create a chmod-600 curl proxy config so proxy auth never leaks into process args
@@ -112,48 +100,6 @@ local function create_proxy_cfg()
     f:close()
     os.execute("chmod 600 " .. shell_quote(cfg_path) .. " 2>/dev/null")
     return cfg_path
-end
-
-local function is_private_or_reserved_ip(ip)
-    if not ip or ip == "" then return true end
-    local b1, b2 = ip:match("^(%d+)%.(%d+)%.%d+%.%d+$")
-    if b1 and b2 then
-        b1, b2 = tonumber(b1), tonumber(b2)
-        if b1 == 0 or b1 == 10 or b1 == 127 or b1 >= 224 then return true end
-        if b1 == 100 and b2 >= 64 and b2 <= 127 then return true end -- CGNAT
-        if b1 == 169 and b2 == 254 then return true end -- Link-local
-        if b1 == 172 and b2 >= 16 and b2 <= 31 then return true end
-        if b1 == 192 and b2 == 168 then return true end
-        if b1 == 198 and (b2 == 18 or b2 == 19) then return true end -- Fake-IP / benchmark
-        if b1 == 198 and b2 == 51 then return true end -- TEST-NET-2
-        return false
-    end
-    local lip = ip:lower()
-    if lip == "::1" or lip == "::" or lip:match("^fe[89ab]") or lip:match("^fc") or lip:match("^fd") then
-        return true
-    end
-    return false
-end
-
-local function sanitize_domain(raw)
-    if type(raw) ~= "string" then return nil end
-    local d = raw:lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub("%.$", "")
-    if #d < 4 or #d > 253 then return nil end
-    if d:match("^%d+%.%d+%.%d+%.%d+$") then return nil end
-    if not d:match("^[a-z0-9][a-z0-9%-%.]*%.[a-z][a-z0-9%-]+$") then return nil end
-    if d:find("%.%.") then return nil end
-    if d:match("%.lan$") or d:match("%.local$") or d:match("%.internal$") or d:match("%.arpa$") or d:match("%.invalid$") then
-        return nil
-    end
-    return d
-end
-
-local function sanitize_ip(raw)
-    if type(raw) ~= "string" then return nil end
-    local ip = raw:gsub("^%s+", ""):gsub("%s+$", "")
-    if ip == "" or not ip:match("^[0-9a-fA-F%.:]+$") then return nil end
-    if is_private_or_reserved_ip(ip) then return nil end
-    return ip
 end
 
 local function load_records()
@@ -192,9 +138,11 @@ local function save_records(data)
     os.execute("mkdir -p " .. shell_quote(DATA_DIR) .. " 2>/dev/null")
     prune_table(data.domains, MAX_DOMAINS)
     prune_table(data.ips, MAX_IPS)
-    data.updated_at = os.date("%Y-%m-%d %H:%M:%S")
+    local now_ts = os.time()
+    data.updated_at = os.date("%Y-%m-%d %H:%M:%S", now_ts)
+    data.saved_ts = now_ts
 
-    local tmp = DATA_FILE .. ".tmp." .. tostring(os.time())
+    local tmp = DATA_FILE .. ".tmp." .. get_self_pid()
     local f = io.open(tmp, "w")
     if not f then return false end
     f:write(json.stringify(data, true) or "{}")
@@ -211,19 +159,10 @@ local function has_nobody()
         if line:match("^nobody:") then ok = true; break end
     end
     f:close()
-    return ok and (os.execute("command -v su >/dev/null 2>&1") == 0)
+    return ok and mt.exec_ok("command -v su >/dev/null 2>&1")
 end
 
 local USE_NOBODY = has_nobody()
-
-local function run_direct_cmd(cmd_str)
-    local full = USE_NOBODY and ("su -s /bin/sh nobody -c " .. shell_quote(cmd_str)) or cmd_str
-    local p = io.popen(full .. " 2>/dev/null")
-    if not p then return "" end
-    local out = p:read("*a") or ""
-    p:close()
-    return out
-end
 
 -- Resolve public IPv4 via domestic DNS (bypasses OpenClash Fake-IP)
 local function resolve_domestic_v4(dom)
@@ -248,60 +187,116 @@ local function resolve_domestic_v4(dom)
     return nil
 end
 
--- Dual-path probe for domain: non-proxy (nobody + domestic DNS) vs proxy (OpenClash mixed_port)
+-- Run direct & proxy commands concurrently and return both outputs
+local function run_dual_cmds(direct_cmd, proxy_cmd)
+    local pid = get_self_pid()
+    local df = "/tmp/.mt_p_dir_" .. pid
+    local pf = "/tmp/.mt_p_prx_" .. pid
+    local parts = {}
+    if direct_cmd then
+        local full_d = USE_NOBODY and ("su -s /bin/sh nobody -c " .. shell_quote(direct_cmd)) or direct_cmd
+        parts[#parts + 1] = "(" .. full_d .. " 2>/dev/null > " .. shell_quote(df) .. ") &"
+    end
+    if proxy_cmd then
+        parts[#parts + 1] = "(" .. proxy_cmd .. " 2>/dev/null > " .. shell_quote(pf) .. ") &"
+    end
+    if #parts > 0 then
+        parts[#parts + 1] = "wait"
+        os.execute(table.concat(parts, " "))
+    end
+    local d_out, p_out = "", ""
+    if direct_cmd then
+        local f = io.open(df, "r")
+        if f then d_out = f:read("*a") or ""; f:close() end
+        os.remove(df)
+    end
+    if proxy_cmd then
+        local f = io.open(pf, "r")
+        if f then p_out = f:read("*a") or ""; f:close() end
+        os.remove(pf)
+    end
+    return d_out, p_out
+end
+
+-- Dual-path probe for domain: supports 443/8443 HTTPS, 80/8080 HTTP, and non-HTTP TCP ports
 local function probe_domain(dom, ports, proxy_cfg)
     local pub_ip = resolve_domestic_v4(dom)
     local direct_code = 0
     local proxy_code = 0
 
-    local try_http = false
-    for _, pt in ipairs(ports or {}) do
-        if tonumber(pt) == 80 then try_http = true; break end
+    local has_443, has_80 = false, false
+    local primary_port = 443
+    if type(ports) == "table" and #ports > 0 then
+        primary_port = tonumber(ports[1]) or 443
+        for _, pt in ipairs(ports) do
+            local n = tonumber(pt)
+            if n == 443 then has_443 = true end
+            if n == 80 then has_80 = true end
+        end
+    else
+        has_443 = true
     end
 
-    -- 1. Non-proxy direct probe (verify TLS cert so DNS-poisoned / hijacked IPs fail cleanly)
-    if pub_ip then
-        local dcmd = string.format(
+    if has_443 or primary_port == 443 or primary_port == 8443 or primary_port == 80 or primary_port == 8080 then
+        local port = has_443 and 443 or primary_port
+        local scheme = (port == 80 or port == 8080) and "http" or "https"
+        local url = (port == 443 or port == 80)
+            and (scheme .. "://" .. dom .. "/")
+            or string.format("%s://%s:%d/", scheme, dom, port)
+
+        local dcmd = pub_ip and string.format(
             "curl -s -o /dev/null -m 4 --resolve %s -w '%%{http_code}' %s",
-            shell_quote(dom .. ":443:" .. pub_ip),
-            shell_quote("https://" .. dom .. "/")
-        )
-        direct_code = tonumber((run_direct_cmd(dcmd)):match("(%d+)")) or 0
-        if direct_code == 0 and try_http then
-            local hcmd = string.format(
+            shell_quote(dom .. ":" .. tostring(port) .. ":" .. pub_ip),
+            shell_quote(url)
+        ) or nil
+        local pcmd = proxy_cfg and string.format(
+            "curl -s -o /dev/null -m 5 -K %s -w '%%{http_code}' %s",
+            shell_quote(proxy_cfg),
+            shell_quote(url)
+        ) or nil
+
+        local d_out, p_out = run_dual_cmds(dcmd, pcmd)
+        direct_code = tonumber(d_out:match("(%d+)")) or 0
+        proxy_code = tonumber(p_out:match("(%d+)")) or 0
+
+        -- Fallback to HTTP 80 if 443 failed and port 80 was observed
+        if port == 443 and has_80 and (direct_code == 0 or proxy_code == 0 or proxy_code == 407) then
+            local fdcmd = (pub_ip and direct_code == 0) and string.format(
                 "curl -s -o /dev/null -m 4 --resolve %s -w '%%{http_code}' %s",
                 shell_quote(dom .. ":80:" .. pub_ip),
                 shell_quote("http://" .. dom .. "/")
-            )
-            direct_code = tonumber((run_direct_cmd(hcmd)):match("(%d+)")) or 0
-        end
-    end
-
-    -- 2. Proxy probe (verify TLS cert consistently with direct probe)
-    if proxy_cfg then
-        local pcmd = string.format(
-            "curl -s -o /dev/null -m 5 -K %s -w '%%{http_code}' %s 2>/dev/null",
-            shell_quote(proxy_cfg),
-            shell_quote("https://" .. dom .. "/")
-        )
-        local p = io.popen(pcmd)
-        if p then
-            proxy_code = tonumber((p:read("*a") or ""):match("(%d+)")) or 0
-            p:close()
-        end
-        if (proxy_code == 0 or proxy_code == 407) and try_http then
-            local phcmd = string.format(
-                "curl -s -o /dev/null -m 5 -K %s -w '%%{http_code}' %s 2>/dev/null",
+            ) or nil
+            local fpcmd = (proxy_cfg and (proxy_code == 0 or proxy_code == 407)) and string.format(
+                "curl -s -o /dev/null -m 5 -K %s -w '%%{http_code}' %s",
                 shell_quote(proxy_cfg),
                 shell_quote("http://" .. dom .. "/")
-            )
-            local p2 = io.popen(phcmd)
-            if p2 then
-                local c2 = tonumber((p2:read("*a") or ""):match("(%d+)")) or 0
-                p2:close()
-                if c2 > 0 and c2 ~= 407 then proxy_code = c2 end
+            ) or nil
+            local fd_out, fp_out = run_dual_cmds(fdcmd, fpcmd)
+            if fdcmd then
+                local dc2 = tonumber(fd_out:match("(%d+)")) or 0
+                if dc2 > 0 then direct_code = dc2 end
+            end
+            if fpcmd then
+                local pc2 = tonumber(fp_out:match("(%d+)")) or 0
+                if pc2 > 0 and pc2 ~= 407 then proxy_code = pc2 end
             end
         end
+    else
+        -- Arbitrary non-HTTP TCP port on domain: TCP connect vs proxy CONNECT tunnel
+        local dcmd = pub_ip and string.format(
+            "curl -g -s -o /dev/null --connect-timeout 3 -m 3 -w '%%{time_connect}' %s",
+            shell_quote("telnet://" .. pub_ip .. ":" .. tostring(primary_port))
+        ) or nil
+        local pcmd = proxy_cfg and string.format(
+            "curl -g -s -o /dev/null -K %s --connect-timeout 4 -m 4 --proxytunnel -w '%%{http_connect}' %s",
+            shell_quote(proxy_cfg),
+            shell_quote("telnet://" .. dom .. ":" .. tostring(primary_port))
+        ) or nil
+        local d_out, p_out = run_dual_cmds(dcmd, pcmd)
+        local tc = tonumber(d_out:match("([%d%.]+)")) or 0
+        local hc = tonumber(p_out:match("(%d+)")) or 0
+        direct_code = (tc > 0) and 200 or 0
+        proxy_code = (hc == 200) and 200 or 0
     end
 
     local direct_ok = (direct_code >= 100)
@@ -309,7 +304,7 @@ local function probe_domain(dom, ports, proxy_cfg)
     return direct_ok, proxy_ok, direct_code, proxy_code, pub_ip
 end
 
--- Dual-path probe for pure IP (supports HTTPS/HTTP and arbitrary TCP ports via CONNECT)
+-- Dual-path probe for pure IP (runs direct & proxy concurrently)
 local function probe_ip(ip, ports, proxy_cfg)
     local port = tonumber((ports and ports[1]) or 443) or 443
     local is_v6 = (ip:find(":") ~= nil)
@@ -320,45 +315,53 @@ local function probe_ip(ip, ports, proxy_cfg)
         local scheme = (port == 80 or port == 8080) and "http" or "https"
         local url = string.format("%s://%s:%d/", scheme, host_ip, port)
         local dcmd = string.format("curl -g -s -o /dev/null -m 4 -k -w '%%{http_code}' %s", shell_quote(url))
-        local dc = tonumber((run_direct_cmd(dcmd)):match("(%d+)")) or 0
+        local pcmd = proxy_cfg and string.format("curl -g -s -o /dev/null -m 5 -k -K %s -w '%%{http_code}' %s",
+            shell_quote(proxy_cfg), shell_quote(url)) or nil
+        local d_out, p_out = run_dual_cmds(dcmd, pcmd)
+        local dc = tonumber(d_out:match("(%d+)")) or 0
+        local pc = tonumber(p_out:match("(%d+)")) or 0
         direct_ok = (dc >= 100)
-
-        if proxy_cfg then
-            local pcmd = string.format("curl -g -s -o /dev/null -m 5 -k -K %s -w '%%{http_code}' %s 2>/dev/null",
-                shell_quote(proxy_cfg), shell_quote(url))
-            local p = io.popen(pcmd)
-            if p then
-                local pc = tonumber((p:read("*a") or ""):match("(%d+)")) or 0
-                p:close()
-                proxy_ok = (pc >= 100 and pc ~= 407)
-            end
-        end
+        proxy_ok = (pc >= 100 and pc ~= 407)
     else
-        -- Arbitrary TCP port: check TCP handshake directly vs proxy CONNECT tunnel
         local dcmd = string.format("curl -g -s -o /dev/null --connect-timeout 3 -m 3 -w '%%{time_connect}' %s",
             shell_quote("telnet://" .. host_ip .. ":" .. tostring(port)))
-        local tc = tonumber((run_direct_cmd(dcmd)):match("([%d%.]+)")) or 0
+        local pcmd = proxy_cfg and string.format("curl -g -s -o /dev/null -K %s --connect-timeout 4 -m 4 --proxytunnel -w '%%{http_connect}' %s",
+            shell_quote(proxy_cfg), shell_quote("telnet://" .. host_ip .. ":" .. tostring(port))) or nil
+        local d_out, p_out = run_dual_cmds(dcmd, pcmd)
+        local tc = tonumber(d_out:match("([%d%.]+)")) or 0
+        local hc = tonumber(p_out:match("(%d+)")) or 0
         direct_ok = (tc > 0)
-
-        if proxy_cfg then
-            local pcmd = string.format("curl -g -s -o /dev/null -K %s --connect-timeout 4 -m 4 --proxytunnel -w '%%{http_connect}' %s 2>/dev/null",
-                shell_quote(proxy_cfg), shell_quote("telnet://" .. host_ip .. ":" .. tostring(port)))
-            local p = io.popen(pcmd)
-            if p then
-                local hc = tonumber((p:read("*a") or ""):match("(%d+)")) or 0
-                p:close()
-                proxy_ok = (hc == 200)
-            end
-        end
+        proxy_ok = (hc == 200)
     end
 
     return direct_ok, proxy_ok
 end
 
+local function cmd_probe_item(kind, key, ports_csv, proxy_cfg, out_file)
+    local ports = {}
+    for p in tostring(ports_csv or ""):gmatch("%d+") do
+        ports[#ports + 1] = tonumber(p)
+    end
+    local cfg = (proxy_cfg and proxy_cfg ~= "") and proxy_cfg or nil
+    local res
+    if kind == "ip" then
+        local d_ok, p_ok = probe_ip(key, ports, cfg)
+        res = { kind = "ip", key = key, d_ok = d_ok, p_ok = p_ok }
+    else
+        local d_ok, p_ok, d_code, p_code, pub_ip = probe_domain(key, ports, cfg)
+        res = { kind = "domain", key = key, d_ok = d_ok, p_ok = p_ok, d_code = d_code, p_code = p_code, pub_ip = pub_ip or "" }
+    end
+    local f = io.open(out_file, "w")
+    if f then
+        f:write(json.stringify(res) or "{}")
+        f:close()
+    end
+end
+
 local function write_yaml_provider(path, items, placeholder)
     os.execute("mkdir -p " .. shell_quote(RP_DIR) .. " 2>/dev/null")
     table.sort(items)
-    local tmp = path .. ".tmp." .. tostring(os.time())
+    local tmp = path .. ".tmp." .. get_self_pid()
     local f = io.open(tmp, "w")
     if not f then return false end
     f:write("# Auto-generated by Mihomo Tuner (MATCH Guard)\n")
@@ -425,47 +428,40 @@ local function sync_dynamic_providers(data)
     }
 end
 
-local function get_self_pid()
-    if ok_nixio and nixio and nixio.getpid then
-        return tostring(nixio.getpid())
-    end
-    return tostring(os.time())
-end
+local lock_held = false
 
-local function acquire_lock()
-    local f = io.open(LOCK_FILE, "r")
-    if f then
-        local old_pid = (f:read("*a") or ""):match("(%d+)")
-        f:close()
-        if old_pid and os.execute("kill -0 " .. old_pid .. " 2>/dev/null") == 0 then
-            return false
-        end
+local function acquire_lock(wait_sec)
+    if mt.acquire_dir_lock(LOCK_DIR, wait_sec) then
+        lock_held = true
+        return true
     end
-    local pid = get_self_pid()
-    local wf = io.open(LOCK_FILE, "w")
-    if wf then wf:write(pid); wf:close() end
-    return true
+    return false
 end
 
 local function release_lock()
-    os.remove(LOCK_FILE)
+    if not lock_held then return end
+    lock_held = false
+    mt.release_dir_lock(LOCK_DIR)
 end
 
 local function add_port(rec, port_num)
-    if not port_num or port_num <= 0 then return end
+    if not port_num or port_num <= 0 then return false end
     rec.ports = type(rec.ports) == "table" and rec.ports or {}
     for _, pt in ipairs(rec.ports) do
-        if tonumber(pt) == port_num then return end
+        if tonumber(pt) == port_num then return false end
     end
     if #rec.ports < 5 then
         rec.ports[#rec.ports + 1] = port_num
+        return true
     end
+    return false
 end
 
 local function record_match_hit(data, kind, key, dst_ip, port_num, now_str, now_ts)
     if kind == "domain" then
         local rec = data.domains[key]
         local is_new = false
+        local struct_changed = false
         if not rec then
             rec = {
                 hits = 0,
@@ -484,16 +480,21 @@ local function record_match_hit(data, kind, key, dst_ip, port_num, now_str, now_
             }
             data.domains[key] = rec
             is_new = true
+            struct_changed = true
         end
         rec.hits = (rec.hits or 0) + 1
         rec.last_seen = now_str
         rec.last_seen_ts = now_ts
-        if dst_ip and dst_ip ~= "" then rec.last_ip = dst_ip end
-        add_port(rec, port_num)
-        return is_new
+        if dst_ip and dst_ip ~= "" then
+            if rec.last_ip == "" then struct_changed = true end
+            rec.last_ip = dst_ip
+        end
+        if add_port(rec, port_num) then struct_changed = true end
+        return is_new, struct_changed
     elseif kind == "ip" then
         local rec = data.ips[key]
         local is_new = false
+        local struct_changed = false
         if not rec then
             rec = {
                 hits = 0,
@@ -511,22 +512,24 @@ local function record_match_hit(data, kind, key, dst_ip, port_num, now_str, now_
             }
             data.ips[key] = rec
             is_new = true
+            struct_changed = true
         end
         rec.hits = (rec.hits or 0) + 1
         rec.last_seen = now_str
         rec.last_seen_ts = now_ts
-        add_port(rec, port_num)
-        return is_new
+        if add_port(rec, port_num) then struct_changed = true end
+        return is_new, struct_changed
     end
-    return false
+    return false, false
 end
 
 local function drain_watcher_queue(data, now_str, now_ts)
     local work_file = QUEUE_FILE .. ".work." .. get_self_pid()
     if not os.rename(QUEUE_FILE, work_file) then
-        return 0, 0
+        return 0, 0, false, false
     end
     local cap_doms, cap_ips = 0, 0
+    local struct_changed, hit_bumped = false, false
     local f = io.open(work_file, "r")
     if f then
         for line in f:lines() do
@@ -534,20 +537,26 @@ local function drain_watcher_queue(data, now_str, now_ts)
             local port_num = tonumber(raw_port) or 443
             if kind == "domain" then
                 local dom = sanitize_domain(raw_key)
-                if dom and record_match_hit(data, "domain", dom, "", port_num, now_str, now_ts) then
-                    cap_doms = cap_doms + 1
+                if dom then
+                    local is_new, sc = record_match_hit(data, "domain", dom, "", port_num, now_str, now_ts)
+                    hit_bumped = true
+                    if is_new then cap_doms = cap_doms + 1 end
+                    if sc then struct_changed = true end
                 end
             elseif kind == "ip" then
                 local ip = sanitize_ip(raw_key)
-                if ip and record_match_hit(data, "ip", ip, ip, port_num, now_str, now_ts) then
-                    cap_ips = cap_ips + 1
+                if ip then
+                    local is_new, sc = record_match_hit(data, "ip", ip, ip, port_num, now_str, now_ts)
+                    hit_bumped = true
+                    if is_new then cap_ips = cap_ips + 1 end
+                    if sc then struct_changed = true end
                 end
             end
         end
         f:close()
     end
     os.remove(work_file)
-    return cap_doms, cap_ips
+    return cap_doms, cap_ips, struct_changed, hit_bumped
 end
 
 -- Close lingering DIRECT connections for newly promoted proxy targets so browser reconnects immediately via proxy
@@ -607,7 +616,7 @@ local function cmd_scan(args)
         local probe_ips_en = (uci:get(CONF, "config", "match_probe_ip") or "1") == "1"
 
         -- 1a. Drain real-time MATCH log stream queue (captures millisecond SNI-RST / short connections)
-        local captured_doms, captured_ips = drain_watcher_queue(data, now_str, now_ts)
+        local captured_doms, captured_ips, dirty_struct, hits_bumped = drain_watcher_queue(data, now_str, now_ts)
 
         -- 1b. Also snapshot active MATCH connections from Mihomo API (long-lived connections fallback)
         local code, raw = api_request("GET", "/connections")
@@ -625,13 +634,15 @@ local function cmd_scan(args)
                         local port_num = tonumber(meta.destinationPort or 0) or 0
 
                         if dom then
-                            if record_match_hit(data, "domain", dom, dst_ip, port_num, now_str, now_ts) then
-                                captured_doms = captured_doms + 1
-                            end
+                            local is_new, sc = record_match_hit(data, "domain", dom, dst_ip, port_num, now_str, now_ts)
+                            hits_bumped = true
+                            if is_new then captured_doms = captured_doms + 1 end
+                            if sc then dirty_struct = true end
                         elseif dst_ip then
-                            if record_match_hit(data, "ip", dst_ip, dst_ip, port_num, now_str, now_ts) then
-                                captured_ips = captured_ips + 1
-                            end
+                            local is_new, sc = record_match_hit(data, "ip", dst_ip, dst_ip, port_num, now_str, now_ts)
+                            hits_bumped = true
+                            if is_new then captured_ips = captured_ips + 1 end
+                            if sc then dirty_struct = true end
                         end
                     end
                 end
@@ -671,68 +682,131 @@ local function cmd_scan(args)
         local probed_count = 0
         local newly_proxied = {}
         local rules_changed = false
+        local max_probes = reprobe_all and MAX_REPROBE_PER_RUN or MAX_PROBES_PER_RUN
 
-        if #to_probe_doms > 0 or #to_probe_ips > 0 then
+        local probe_queue = {}
+        for _, item in ipairs(to_probe_doms) do
+            if #probe_queue >= max_probes then break end
+            probe_queue[#probe_queue + 1] = { kind = "domain", key = item.key, rec = item.rec }
+        end
+        for _, item in ipairs(to_probe_ips) do
+            if #probe_queue >= max_probes then break end
+            probe_queue[#probe_queue + 1] = { kind = "ip", key = item.key, rec = item.rec }
+        end
+
+        if #probe_queue > 0 then
             local proxy_cfg = create_proxy_cfg()
-            for _, item in ipairs(to_probe_doms) do
-                if probed_count >= MAX_PROBES_PER_RUN then break end
-                probed_count = probed_count + 1
-                local d_ok, p_ok, d_code, p_code, pub_ip = probe_domain(item.key, item.rec.ports, proxy_cfg)
-                local prev_action = item.rec.action
-                item.rec.direct_code = d_code
-                item.rec.proxy_code = p_code
-                item.rec.last_probe = now_str
-                item.rec.last_probe_ts = now_ts
-                if pub_ip and item.rec.last_ip == "" then item.rec.last_ip = pub_ip end
-
-                if (not d_ok) and p_ok then
-                    item.rec.status = "proxy_only"
-                    item.rec.action = "proxy"
-                    if prev_action ~= "proxy" then
-                        newly_proxied[#newly_proxied + 1] = item.key
-                        log(string.format("发现需代理漏网域名: %s (直连:%d, 代理:%d) -> 自动加入动态代理规则集", item.key, d_code, p_code))
+            local batch_pid = get_self_pid()
+            local idx = 1
+            while idx <= #probe_queue do
+                local batch_end = math.min(idx + PROBE_CONCURRENCY - 1, #probe_queue)
+                local cmds = {}
+                local out_files = {}
+                for b = idx, batch_end do
+                    local q = probe_queue[b]
+                    local out_f = string.format("/tmp/.mt_pr_%s_%d.json", batch_pid, b)
+                    out_files[b] = out_f
+                    local ports_str = {}
+                    for _, pt in ipairs(q.rec.ports or {}) do
+                        ports_str[#ports_str + 1] = tostring(pt)
                     end
-                elseif d_ok then
-                    item.rec.status = "direct_ok"
-                    item.rec.action = auto_direct and "direct" or "none"
-                else
-                    item.rec.status = "unreachable"
-                    item.rec.action = "none"
+                    cmds[#cmds + 1] = string.format(
+                        "(/usr/bin/lua %s _probe_item %s %s %s %s %s >/dev/null 2>&1) &",
+                        shell_quote(GUARD_LUA),
+                        shell_quote(q.kind),
+                        shell_quote(q.key),
+                        shell_quote(table.concat(ports_str, ",")),
+                        shell_quote(proxy_cfg or ""),
+                        shell_quote(out_f)
+                    )
                 end
-                if item.rec.action ~= prev_action then rules_changed = true end
-            end
+                cmds[#cmds + 1] = "wait"
+                os.execute(table.concat(cmds, " "))
 
-            for _, item in ipairs(to_probe_ips) do
-                if probed_count >= MAX_PROBES_PER_RUN then break end
-                probed_count = probed_count + 1
-                local d_ok, p_ok = probe_ip(item.key, item.rec.ports, proxy_cfg)
-                local prev_action = item.rec.action
-                item.rec.direct_ok = d_ok
-                item.rec.proxy_ok = p_ok
-                item.rec.last_probe = now_str
-                item.rec.last_probe_ts = now_ts
-
-                if (not d_ok) and p_ok then
-                    item.rec.status = "proxy_only"
-                    item.rec.action = "proxy"
-                    if prev_action ~= "proxy" then
-                        newly_proxied[#newly_proxied + 1] = item.key
-                        log(string.format("发现需代理漏网 IP: %s (直连不可达, 代理可达) -> 自动加入动态 IP 代理规则集", item.key))
+                for b = idx, batch_end do
+                    local q = probe_queue[b]
+                    local out_f = out_files[b]
+                    local rf = io.open(out_f, "r")
+                    local parsed = nil
+                    if rf then
+                        parsed = json.parse(rf:read("*a") or "")
+                        rf:close()
                     end
-                elseif d_ok then
-                    item.rec.status = "direct_ok"
-                    item.rec.action = "none"
-                else
-                    item.rec.status = "unreachable"
-                    item.rec.action = "none"
+                    os.remove(out_f)
+
+                    if type(parsed) == "table" then
+                        probed_count = probed_count + 1
+                        local prev_action = q.rec.action
+                        q.rec.last_probe = now_str
+                        q.rec.last_probe_ts = now_ts
+
+                        if q.kind == "domain" then
+                            local d_ok = parsed.d_ok and true or false
+                            local p_ok = parsed.p_ok and true or false
+                            local d_code = tonumber(parsed.d_code) or 0
+                            local p_code = tonumber(parsed.p_code) or 0
+                            local pub_ip = tostring(parsed.pub_ip or "")
+                            q.rec.direct_code = d_code
+                            q.rec.proxy_code = p_code
+                            if pub_ip ~= "" and q.rec.last_ip == "" then q.rec.last_ip = pub_ip end
+
+                            if (not d_ok) and p_ok then
+                                q.rec.status = "proxy_only"
+                                q.rec.action = "proxy"
+                                if prev_action ~= "proxy" then
+                                    newly_proxied[#newly_proxied + 1] = q.key
+                                    log(string.format("发现需代理漏网域名: %s (直连:%d, 代理:%d) -> 自动加入动态代理规则集", q.key, d_code, p_code))
+                                end
+                            elseif d_ok then
+                                q.rec.status = "direct_ok"
+                                q.rec.action = auto_direct and "direct" or "none"
+                            else
+                                q.rec.status = "unreachable"
+                                q.rec.action = "none"
+                            end
+                        else
+                            local d_ok = parsed.d_ok and true or false
+                            local p_ok = parsed.p_ok and true or false
+                            q.rec.direct_ok = d_ok
+                            q.rec.proxy_ok = p_ok
+                            if (not d_ok) and p_ok then
+                                q.rec.status = "proxy_only"
+                                q.rec.action = "proxy"
+                                if prev_action ~= "proxy" then
+                                    newly_proxied[#newly_proxied + 1] = q.key
+                                    log(string.format("发现需代理漏网 IP: %s (直连不可达, 代理可达) -> 自动加入动态 IP 代理规则集", q.key))
+                                end
+                            elseif d_ok then
+                                q.rec.status = "direct_ok"
+                                q.rec.action = "none"
+                            else
+                                q.rec.status = "unreachable"
+                                q.rec.action = "none"
+                            end
+                        end
+                        if q.rec.action ~= prev_action then rules_changed = true end
+                    end
                 end
-                if item.rec.action ~= prev_action then rules_changed = true end
+                idx = batch_end + 1
             end
 
             if proxy_cfg then os.remove(proxy_cfg) end
         end
 
-        save_records(data)
+        -- Avoid unnecessary flash writes when nothing changed; throttle pure hit-count flushes
+        local data_exists = false
+        do
+            local df = io.open(DATA_FILE, "r")
+            if df then data_exists = true; df:close() end
+        end
+        local need_save = (not data_exists) or dirty_struct or (captured_doms > 0) or (captured_ips > 0)
+            or (probed_count > 0) or rules_changed
+        if (not need_save) and hits_bumped and ((now_ts - (data.saved_ts or 0)) >= HIT_FLUSH_INTERVAL_SEC) then
+            need_save = true
+        end
+        if need_save then
+            save_records(data)
+        end
 
         -- Sync dynamic providers whenever rules changed or files don't exist yet
         local sync_info = nil
@@ -775,116 +849,146 @@ local function cmd_scan(args)
 end
 
 local function cmd_set_action(kind, key, act)
-    local data = load_records()
-    local tbl = (kind == "ip") and data.ips or data.domains
-    local k = (kind == "ip") and key or tostring(key or ""):lower()
-    if not tbl[k] then
-        io.write(json.stringify({ status = "error", message = "记录不存在: " .. tostring(k) }))
+    if not acquire_lock(5) then
+        io.write(json.stringify({ status = "busy", message = "后台漏网扫描正在运行，请稍后重试" }))
         return
     end
+    local ok, err = pcall(function()
+        local data = load_records()
+        local tbl = (kind == "ip") and data.ips or data.domains
+        local k = (kind == "ip") and key or tostring(key or ""):lower()
+        if not tbl[k] then
+            io.write(json.stringify({ status = "error", message = "记录不存在: " .. tostring(k) }))
+            return
+        end
 
-    if act == "delete" then
-        tbl[k] = nil
-    elseif act == "proxy" then
-        tbl[k].action = "proxy"
-        tbl[k].status = "proxy_only"
-        tbl[k].locked = true
-    elseif act == "direct" then
-        tbl[k].action = "direct"
-        tbl[k].status = "direct_ok"
-        tbl[k].locked = true
-    elseif act == "ignore" then
-        tbl[k].action = "none"
-        tbl[k].status = "ignored"
-        tbl[k].locked = true
-    else
-        io.write(json.stringify({ status = "error", message = "无效操作" }))
-        return
+        if act == "delete" then
+            tbl[k] = nil
+        elseif act == "proxy" then
+            tbl[k].action = "proxy"
+            tbl[k].status = "proxy_only"
+            tbl[k].locked = true
+        elseif act == "direct" then
+            tbl[k].action = "direct"
+            tbl[k].status = "direct_ok"
+            tbl[k].locked = true
+        elseif act == "ignore" then
+            tbl[k].action = "none"
+            tbl[k].status = "ignored"
+            tbl[k].locked = true
+        else
+            io.write(json.stringify({ status = "error", message = "无效操作" }))
+            return
+        end
+
+        save_records(data)
+        local sync_info = sync_dynamic_providers(data)
+        log(string.format("手动调整漏网记录 [%s] -> %s，已热重载 Mihomo 动态规则集", k, act))
+        io.write(json.stringify({
+            status = "ok",
+            sync = sync_info,
+            message = "已更新并零断网热加载 Mihomo 动态规则集！"
+        }))
+    end)
+    release_lock()
+    if not ok then
+        io.write(json.stringify({ status = "error", message = tostring(err) }))
     end
-
-    save_records(data)
-    local sync_info = sync_dynamic_providers(data)
-    log(string.format("手动调整漏网记录 [%s] -> %s，已热重载 Mihomo 动态规则集", k, act))
-    io.write(json.stringify({
-        status = "ok",
-        sync = sync_info,
-        message = "已更新并零断网热加载 Mihomo 动态规则集！"
-    }))
 end
 
 local function cmd_probe_one(kind, key)
-    local data = load_records()
-    local tbl = (kind == "ip") and data.ips or data.domains
-    local k = (kind == "ip") and key or tostring(key or ""):lower()
-    local rec = tbl[k]
-    if not rec then
-        io.write(json.stringify({ status = "error", message = "记录不存在" }))
+    if not acquire_lock(5) then
+        io.write(json.stringify({ status = "busy", message = "后台漏网扫描正在运行，请稍后重试" }))
         return
     end
-
-    local proxy_cfg = create_proxy_cfg()
-    local now_str = os.date("%Y-%m-%d %H:%M:%S")
-    local now_ts = os.time()
-    local auto_direct = (uci:get(CONF, "config", "match_auto_direct") or "0") == "1"
-
-    if kind == "ip" then
-        local d_ok, p_ok = probe_ip(k, rec.ports, proxy_cfg)
-        rec.direct_ok = d_ok
-        rec.proxy_ok = p_ok
-        rec.last_probe = now_str
-        rec.last_probe_ts = now_ts
-        rec.locked = false
-        if (not d_ok) and p_ok then
-            rec.status = "proxy_only"; rec.action = "proxy"
-        elseif d_ok then
-            rec.status = "direct_ok"; rec.action = "none"
-        else
-            rec.status = "unreachable"; rec.action = "none"
+    local ok, err = pcall(function()
+        local data = load_records()
+        local tbl = (kind == "ip") and data.ips or data.domains
+        local k = (kind == "ip") and key or tostring(key or ""):lower()
+        local rec = tbl[k]
+        if not rec then
+            io.write(json.stringify({ status = "error", message = "记录不存在" }))
+            return
         end
-    else
-        local d_ok, p_ok, d_code, p_code, pub_ip = probe_domain(k, rec.ports, proxy_cfg)
-        rec.direct_code = d_code
-        rec.proxy_code = p_code
-        rec.last_probe = now_str
-        rec.last_probe_ts = now_ts
-        rec.locked = false
-        if pub_ip then rec.last_ip = pub_ip end
-        if (not d_ok) and p_ok then
-            rec.status = "proxy_only"; rec.action = "proxy"
-        elseif d_ok then
-            rec.status = "direct_ok"; rec.action = auto_direct and "direct" or "none"
+
+        local proxy_cfg = create_proxy_cfg()
+        local now_str = os.date("%Y-%m-%d %H:%M:%S")
+        local now_ts = os.time()
+        local auto_direct = (uci:get(CONF, "config", "match_auto_direct") or "0") == "1"
+
+        if kind == "ip" then
+            local d_ok, p_ok = probe_ip(k, rec.ports, proxy_cfg)
+            rec.direct_ok = d_ok
+            rec.proxy_ok = p_ok
+            rec.last_probe = now_str
+            rec.last_probe_ts = now_ts
+            rec.locked = false
+            if (not d_ok) and p_ok then
+                rec.status = "proxy_only"; rec.action = "proxy"
+            elseif d_ok then
+                rec.status = "direct_ok"; rec.action = "none"
+            else
+                rec.status = "unreachable"; rec.action = "none"
+            end
         else
-            rec.status = "unreachable"; rec.action = "none"
+            local d_ok, p_ok, d_code, p_code, pub_ip = probe_domain(k, rec.ports, proxy_cfg)
+            rec.direct_code = d_code
+            rec.proxy_code = p_code
+            rec.last_probe = now_str
+            rec.last_probe_ts = now_ts
+            rec.locked = false
+            if pub_ip then rec.last_ip = pub_ip end
+            if (not d_ok) and p_ok then
+                rec.status = "proxy_only"; rec.action = "proxy"
+            elseif d_ok then
+                rec.status = "direct_ok"; rec.action = auto_direct and "direct" or "none"
+            else
+                rec.status = "unreachable"; rec.action = "none"
+            end
         end
+        if proxy_cfg then os.remove(proxy_cfg) end
+
+        save_records(data)
+        local sync_info = sync_dynamic_providers(data)
+        io.write(json.stringify({
+            status = "ok",
+            record = rec,
+            sync = sync_info,
+            message = string.format("复测完成：%s → %s", k, rec.status)
+        }))
+    end)
+    release_lock()
+    if not ok then
+        io.write(json.stringify({ status = "error", message = tostring(err) }))
     end
-    if proxy_cfg then os.remove(proxy_cfg) end
-
-    save_records(data)
-    local sync_info = sync_dynamic_providers(data)
-    io.write(json.stringify({
-        status = "ok",
-        record = rec,
-        sync = sync_info,
-        message = string.format("复测完成：%s → %s", k, rec.status)
-    }))
 end
 
 local function cmd_clear(scope)
-    local data = load_records()
-    if scope == "all" then
-        data.domains = {}
-        data.ips = {}
-    elseif scope == "non_proxy" then
-        for k, v in pairs(data.domains) do
-            if v.action ~= "proxy" then data.domains[k] = nil end
-        end
-        for k, v in pairs(data.ips) do
-            if v.action ~= "proxy" then data.ips[k] = nil end
-        end
+    if not acquire_lock(5) then
+        io.write(json.stringify({ status = "busy", message = "后台漏网扫描正在运行，请稍后重试" }))
+        return
     end
-    save_records(data)
-    local sync_info = sync_dynamic_providers(data)
-    io.write(json.stringify({ status = "ok", sync = sync_info, message = "记录已清理并同步刷新动态规则集" }))
+    local ok, err = pcall(function()
+        local data = load_records()
+        if scope == "all" then
+            data.domains = {}
+            data.ips = {}
+        elseif scope == "non_proxy" then
+            for k, v in pairs(data.domains) do
+                if v.action ~= "proxy" then data.domains[k] = nil end
+            end
+            for k, v in pairs(data.ips) do
+                if v.action ~= "proxy" then data.ips[k] = nil end
+            end
+        end
+        save_records(data)
+        local sync_info = sync_dynamic_providers(data)
+        io.write(json.stringify({ status = "ok", sync = sync_info, message = "记录已清理并同步刷新动态规则集" }))
+    end)
+    release_lock()
+    if not ok then
+        io.write(json.stringify({ status = "error", message = tostring(err) }))
+    end
 end
 
 local function cmd_status()
@@ -987,6 +1091,8 @@ elseif action == "clear" then
     cmd_clear(arg[2] or "non_proxy")
 elseif action == "status" then
     cmd_status()
+elseif action == "_probe_item" then
+    cmd_probe_item(arg[2], arg[3], arg[4], arg[5], arg[6])
 else
     io.stderr:write("Usage: mt_match_guard.lua {scan [--reprobe-all]|sync|set_action <domain|ip> <key> <proxy|direct|ignore|delete>|probe_one <domain|ip> <key>|clear <all|non_proxy>|status}\n")
     os.exit(1)

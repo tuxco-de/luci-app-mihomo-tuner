@@ -142,8 +142,7 @@ o.rawhtml = true
 o.template = "mihomo_tuner/log"
 
 function m.on_after_commit(self)
-    luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh cron >/dev/null 2>&1")
-    luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh apply >/dev/null 2>&1 &")
+    luci.sys.call("/etc/init.d/mihomo_tuner reload >/dev/null 2>&1 &")
 end
 
 return m

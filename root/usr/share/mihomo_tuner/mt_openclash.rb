@@ -2,6 +2,7 @@
 # frozen_string_literal: true
 
 require 'yaml'
+require 'date'
 
 MANAGED_STATE_FILE = ENV.fetch('MT_MANAGED_STATE_FILE', '/etc/mihomo_tuner/managed_state.yml')
 LEGACY_STATE_FILE = '/tmp/mt_oc_managed_state.yml'
@@ -10,10 +11,15 @@ PROBE_LISTENER_PORT = 17899
 BUILTIN_POLICIES = %w[DIRECT REJECT REJECT-DROP PASS COMPATIBLE GLOBAL].freeze
 
 def load_yaml(path)
-  if YAML.respond_to?(:unsafe_load_file)
-    YAML.unsafe_load_file(path)
+  if YAML.respond_to?(:safe_load_file)
+    YAML.safe_load_file(path, permitted_classes: [Date, Time, Symbol], aliases: true)
   else
-    YAML.load_file(path)
+    content = File.read(path)
+    begin
+      YAML.safe_load(content, permitted_classes: [Date, Time, Symbol], aliases: true)
+    rescue ArgumentError
+      YAML.safe_load(content, [Date, Time, Symbol], [], true)
+    end
   end
 end
 
@@ -390,38 +396,13 @@ def resolve_proxy_target(data, requested)
   names.first.to_s
 end
 
-cmd = ARGV[0]
-
-case cmd
-when 'discover'
-  yaml_path = ARGV[1]
-  exit 1 unless yaml_path && File.exist?(yaml_path)
-  data = load_yaml(yaml_path)
-  exit 0 unless data.is_a?(Hash)
-
-  seen = {}
-  collect_all_proxies(yaml_path, data).each do |p|
-    next unless p.is_a?(Hash)
-    srv = p['server'].to_s.strip.downcase
-    name = p['name'].to_s.strip.tr("|\t\r\n", ' ')
-    ptype = p['type'].to_s.strip
-    next if name.empty? || srv.empty? || srv.include?(':') || srv.match?(/^\d+\.\d+\.\d+\.\d+$/)
-    next unless srv.include?('.')
-    dedup_key = "#{name}|#{srv}"
-    next if seen[dedup_key]
-    seen[dedup_key] = true
-    puts "#{name}|#{srv}|#{ptype}"
-  end
-
-when 'inspect_smart'
-  yaml_path = ARGV[1]
-  exit 1 unless yaml_path && File.exist?(yaml_path)
-  data = load_yaml(yaml_path)
-  exit 0 unless data.is_a?(Hash) && data['proxy-groups'].is_a?(Array)
+def collect_smart_rows(data)
+  rows = []
+  return rows unless data.is_a?(Hash) && data['proxy-groups'].is_a?(Array)
 
   data['proxy-groups'].each do |g|
     next unless g.is_a?(Hash) && g['type'].to_s.downcase == 'smart'
-    fields = [
+    rows << [
       g['name'].to_s.tr("\t\r\n", ' '),
       g['strategy'].to_s.tr("\t\r\n", ' '),
       g['uselightgbm'].nil? ? '' : g['uselightgbm'].to_s,
@@ -431,17 +412,15 @@ when 'inspect_smart'
       g['policy-priority'].to_s.tr("\t\r\n", ' '),
       g['filter'].to_s.tr("\t\r\n", ' ')
     ]
-    puts fields.join("\t")
   end
+  rows
+end
 
-when 'inspect_groups'
-  yaml_path = ARGV[1]
-  match_cfg_str = ARGV[2].to_s.strip
-  exit 1 unless yaml_path && File.exist?(yaml_path)
-  data = load_yaml(yaml_path)
-  exit 0 unless data.is_a?(Hash)
+def collect_group_rows(data, match_cfg_str)
+  rows = []
+  return rows unless data.is_a?(Hash)
 
-  mg_parts      = match_cfg_str.split('|', -1)
+  mg_parts      = match_cfg_str.to_s.strip.split('|', -1)
   mg_enable     = mg_parts[0].to_s == '1'
   mg_req_target = mg_parts[1].to_s.strip
 
@@ -485,7 +464,7 @@ when 'inspect_groups'
     gname = g['name'].to_s.strip
     seen[gname] = true
     preason = protected[gname].to_s
-    fields = [
+    rows << [
       gname.tr("\t\r\n", ' '),
       g['type'].to_s.tr("\t\r\n", ' '),
       '0',
@@ -495,7 +474,6 @@ when 'inspect_groups'
       preason.tr("\t\r\n", ' '),
       rule_previews[gname].join(' | ')
     ]
-    puts fields.join("\t")
   end
 
   shelved.each do |gname, snap|
@@ -513,7 +491,7 @@ when 'inspect_groups'
       short = parts.size >= 2 ? "#{parts[0]},#{parts[1]}" : rs
       previews << short.tr("\t\r\n|", ' ') unless short.empty?
     end
-    fields = [
+    rows << [
       gname.to_s.tr("\t\r\n", ' '),
       gobj['type'].to_s.tr("\t\r\n", ' '),
       '1',
@@ -523,8 +501,54 @@ when 'inspect_groups'
       '',
       previews.join(' | ')
     ]
-    puts fields.join("\t")
   end
+
+  rows
+end
+
+cmd = ARGV[0]
+
+case cmd
+when 'discover'
+  yaml_path = ARGV[1]
+  exit 1 unless yaml_path && File.exist?(yaml_path)
+  data = load_yaml(yaml_path)
+  exit 0 unless data.is_a?(Hash)
+
+  seen = {}
+  collect_all_proxies(yaml_path, data).each do |p|
+    next unless p.is_a?(Hash)
+    srv = p['server'].to_s.strip.downcase
+    name = p['name'].to_s.strip.tr("|\t\r\n", ' ')
+    ptype = p['type'].to_s.strip
+    next if name.empty? || srv.empty? || srv.include?(':') || srv.match?(/^\d+\.\d+\.\d+\.\d+$/)
+    next unless srv.include?('.')
+    dedup_key = "#{name}|#{srv}"
+    next if seen[dedup_key]
+    seen[dedup_key] = true
+    puts "#{name}|#{srv}|#{ptype}"
+  end
+
+when 'inspect_smart'
+  yaml_path = ARGV[1]
+  exit 1 unless yaml_path && File.exist?(yaml_path)
+  data = load_yaml(yaml_path)
+  collect_smart_rows(data).each { |fields| puts fields.join("\t") }
+
+when 'inspect_groups'
+  yaml_path = ARGV[1]
+  match_cfg_str = ARGV[2].to_s.strip
+  exit 1 unless yaml_path && File.exist?(yaml_path)
+  data = load_yaml(yaml_path)
+  collect_group_rows(data, match_cfg_str).each { |fields| puts fields.join("\t") }
+
+when 'inspect_all'
+  yaml_path = ARGV[1]
+  match_cfg_str = ARGV[2].to_s.strip
+  exit 1 unless yaml_path && File.exist?(yaml_path)
+  data = load_yaml(yaml_path)
+  collect_smart_rows(data).each { |fields| puts "S\t#{fields.join("\t")}" }
+  collect_group_rows(data, match_cfg_str).each { |fields| puts "G\t#{fields.join("\t")}" }
 
 when 'patch'
   yaml_path     = ARGV[1]
@@ -781,6 +805,6 @@ when 'patch'
   puts "patched cf_node_hosts=#{new_managed_hosts.size} smart=#{smart_patched} match_guard=#{mg_enable && !mg_target.empty? ? 1 : 0} match_target=#{mg_target} disabled_groups=#{new_shelved.size} shelved_rules=#{total_shelved_rules}"
 
 else
-  warn "Usage: #{$PROGRAM_NAME} {discover <yaml>|inspect_smart <yaml>|inspect_groups <yaml> [match_cfg]|patch ...}"
+  warn "Usage: #{$PROGRAM_NAME} {discover <yaml>|inspect_smart <yaml>|inspect_groups <yaml> [match_cfg]|inspect_all <yaml> [match_cfg]|patch ...}"
   exit 1
 end

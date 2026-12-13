@@ -179,6 +179,32 @@
         }, 3200);
     };
 
+    window.__mtCsrfToken = "<%=luci.dispatcher.context.authtoken or ''%>";
+
+    window.mtPost = function(url, params) {
+        var token = window.__mtCsrfToken || "";
+        var headers = {};
+        if (token) headers["X-CSRF-Token"] = token;
+        var body;
+        if (params instanceof FormData) {
+            if (token && !params.has("token")) params.append("token", token);
+            body = params;
+        } else {
+            var pairs = [];
+            if (params && typeof params === "object") {
+                for (var k in params) {
+                    if (Object.prototype.hasOwnProperty.call(params, k)) {
+                        pairs.push(encodeURIComponent(k) + "=" + encodeURIComponent(params[k] == null ? "" : params[k]));
+                    }
+                }
+            }
+            if (token) pairs.push("token=" + encodeURIComponent(token));
+            headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8";
+            body = pairs.join("&");
+        }
+        return fetch(url, { method: "POST", headers: headers, body: body });
+    };
+
     window.mtCopy = function(text) {
         if (!text) return;
         function fallback() {

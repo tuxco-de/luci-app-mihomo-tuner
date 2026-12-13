@@ -33,6 +33,7 @@
     var countEl = document.getElementById('cf_log_line_count');
 
     var lastRawLog = "";
+    var lastLogSig = "";
     var logTimer = null;
 
     function colorizeLine(line) {
@@ -76,9 +77,16 @@
     };
 
     function fetchLog() {
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "get_log")%>?t=' + Date.now())
-            .then(function(r) { return r.text(); })
+        var qs = '?t=' + Date.now() + (lastLogSig ? ('&sig=' + encodeURIComponent(lastLogSig)) : '');
+        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "get_log")%>' + qs)
+            .then(function(r) {
+                var sig = r.headers.get('X-MT-Log-Sig');
+                if (sig) lastLogSig = sig;
+                if (r.status === 204) return null;
+                return r.text();
+            })
             .then(function(text) {
+                if (text === null) return;
                 var norm = text || "暂无运行日志";
                 if (norm !== lastRawLog) {
                     lastRawLog = norm;
@@ -87,8 +95,9 @@
             })
             .catch(function() {})
             .finally(function() {
+                if (document.hidden) { logTimer = null; return; }
                 var running = window.__cfState && window.__cfState.running;
-                var interval = document.hidden ? 8000 : (running ? 1200 : 3500);
+                var interval = running ? 1200 : 6000;
                 logTimer = setTimeout(fetchLog, interval);
             });
     }
@@ -103,8 +112,9 @@
     };
 
     window.cfClearLog = function() {
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "clear_log")%>', { method: 'POST' })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "clear_log")%>')
             .then(function() {
+                lastLogSig = "";
                 lastRawLog = "[日志已清空]";
                 cfRenderFilteredLog();
                 showToast('日志已清空', 'info');

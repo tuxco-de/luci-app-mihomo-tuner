@@ -42,8 +42,9 @@ luci-app-mihomo-tuner/
 │   │   ├── mihomo_tuner_match.lua                      # Tab 2: 漏网流量优化 (MATCH)
 │   │   └── mihomo_tuner_cf.lua                         # Tab 3: CF 节点优选
 │   └── view/mihomo_tuner/
-│       ├── theme.htm                                   # 统一自定义设计系统与交互增强引擎
+│       ├── theme.htm                                   # 统一自定义设计系统、CSRF 封装与交互增强引擎
 │       ├── clash_dashboard.htm                         # Smart 策略组实时状态总览
+│       ├── group_toggle.htm                            # 策略组临时停用（模式 A 无损暂存）面板
 │       ├── gbm_workbench.htm                           # LightGBM 模型与数据集双列工作台
 │       ├── match_guard.htm                             # 漏网流量双链路实测与热更新面板
 │       ├── overview.htm                                # CF 节点优选仪表盘与代理节点映射表
@@ -52,14 +53,18 @@ luci-app-mihomo-tuner/
     ├── etc/
     │   ├── config/mihomo_tuner
     │   └── init.d/mihomo_tuner
+    ├── www/luci-static/resources/mihomo_tuner/tuner.css
     └── usr/
-        ├── bin/cfst
         └── share/
             ├── mihomo_tuner/
             │   ├── mihomo_tuner.sh                     # CF 节点测速、防 1034 校验与同步主脚本
-            │   ├── mt_openclash.rb                     # Mihomo 运行时 YAML 覆写引擎
-            │   ├── mt_openclash.lua                    # Mihomo REST API 客户端
-            │   ├── mt_match_guard.lua                  # MATCH 漏网流量监控与双链路探测引擎
+            │   ├── mt_common.lua                       # 共享 Lua 工具库（安全 API、锁、校验与解析）
+            │   ├── mt_openclash.rb                     # Mihomo 运行时 YAML 安全覆写与巡检引擎
+            │   ├── mt_openclash.lua                    # Mihomo REST API 客户端与元数据缓存层
+            │   ├── mt_match_guard.lua                  # MATCH 漏网流量并发双链路探测与热加载引擎
+            │   ├── mt_match_watcher.lua                # 基于 nixio 原生 Socket 的实时 /logs 捕获守护
+            │   ├── mt_smart_csv.sh                     # Smart 权重 CSV 流式去噪、轮转与归档脚本
+            │   ├── mt_model_mgr.sh                     # LightGBM Model.bin 校验、备份与热部署管理
             │   ├── ip.txt                              # 共享代理 IPv4 网段池
             │   └── ipv6.txt                            # IPv6 优选网段池
             ├── luci/menu.d/luci-app-mihomo-tuner.json
@@ -70,12 +75,19 @@ luci-app-mihomo-tuner/
 
 ## 快速安装与自动构建
 
-### 1. 通过 GitHub Releases 安装 `.ipk`（推荐）
-前往 [Releases](https://github.com/tuxco-de/luci-app-mihomo-tuner/releases) 下载对应路由器架构的 `.ipk`（`x86_64` / `arm64` / `armv7` / `all-nocfst`），上传至路由器 `/tmp` 目录后执行：
-```bash
-opkg update
-opkg install /tmp/luci-app-mihomo-tuner_*.ipk
-```
+### 1. 通过 GitHub Releases 安装 `.apk` / `.ipk`（推荐）
+前往 [Releases](https://github.com/tuxco-de/luci-app-mihomo-tuner/releases) 下载对应路由器架构的安装包（`x86_64` / `arm64` / `armv7` / `all-nocfst`），上传至路由器 `/tmp` 目录后执行：
+
+- **OpenWrt 25.12+ / Snapshot（`apk`）**：
+  ```bash
+  apk update
+  apk add --allow-untrusted /tmp/luci-app-mihomo-tuner_*.apk
+  ```
+- **OpenWrt 24.10 及以下 / iStoreOS（`opkg`）**：
+  ```bash
+  opkg update
+  opkg install /tmp/luci-app-mihomo-tuner_*.ipk
+  ```
 
 ### 2. 源码一键直装
 ```bash
@@ -89,10 +101,11 @@ tar --exclude='.git' --exclude='.DS_Store' -czf - . | ssh root@<router-ip> '
 
 ### 3. 本地打包与 CI 发版
 ```bash
-# 本地运行单测并构建 x86_64 .ipk
+# 本地运行全套单测并构建无二进制 .ipk（如需打包特定架构 cfst，请额外传入 --arch x86_64 --cfst /path/to/cfst）
 ruby scripts/test-patcher.rb
 bash scripts/test-smart-csv.sh
-./scripts/build-ipk.sh --arch x86_64
+lua scripts/test-lua-units.lua
+./scripts/build-ipk.sh --arch all
 
 # 推送版本标签自动触发 GitHub Actions 多架构构建并发布 Release
 git tag v2.0.0 && git push origin v2.0.0

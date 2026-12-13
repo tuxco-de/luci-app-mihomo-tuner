@@ -1,37 +1,20 @@
 #!/usr/bin/lua
 
+package.path = "/usr/share/mihomo_tuner/?.lua;" .. package.path
+
 local json = require "luci.jsonc"
 local uci = require "luci.model.uci".cursor()
+local mt = require "mt_common"
 
 local CONF = "mihomo_tuner"
 local OC_RB = "/usr/share/mihomo_tuner/mt_openclash.rb"
+local MANAGED_STATE_FILE = "/etc/mihomo_tuner/managed_state.yml"
+local INSPECT_CACHE_FILE = "/tmp/mt_oc_inspect_cache.json"
 
-local function shell_quote(s)
-    return "'" .. tostring(s or ""):gsub("'", "'\\''") .. "'"
-end
-
-local function get_oc_api()
-    local port = uci:get("openclash", "config", "cn_port") or "9090"
-    if not tostring(port):match("^%d+$") then port = "9090" end
-    local secret = uci:get("openclash", "config", "dashboard_password") or ""
-    local auth = (secret ~= "") and ("-H " .. shell_quote("Authorization: Bearer " .. secret)) or ""
-    return "http://127.0.0.1:" .. port, auth
-end
+local shell_quote = mt.shell_quote
 
 local function api_request(method, path, body)
-    local base, auth = get_oc_api()
-    local cmd = "curl -s -m 4 -X " .. shell_quote(method) .. " " .. auth
-    if body then
-        cmd = cmd .. " -H 'Content-Type: application/json' -d " .. shell_quote(body)
-    end
-    cmd = cmd .. " -w '\\n__HTTP:%{http_code}' " .. shell_quote(base .. path) .. " 2>/dev/null"
-    local p = io.popen(cmd)
-    if not p then return 0, "" end
-    local raw = p:read("*a") or ""
-    p:close()
-    local code = tonumber(raw:match("__HTTP:(%d+)%s*$")) or 0
-    local resp = raw:gsub("\n?__HTTP:%d+%s*$", "")
-    return code, resp
+    return mt.api_request(uci, method, path, body, 4)
 end
 
 local function get_runtime_yaml()
@@ -223,60 +206,109 @@ local function cmd_close_conns(args)
     }))
 end
 
-local function inspect_smart_yaml(yaml_path)
-    local map = {}
-    if not yaml_path then return map end
-    local p = io.popen("ruby " .. shell_quote(OC_RB) .. " inspect_smart " .. shell_quote(yaml_path) .. " 2>/dev/null")
-    if not p then return map end
-    for line in p:lines() do
-        local cols = {}
-        for col in (line .. "\t"):gmatch("([^\t]*)\t") do
-            cols[#cols + 1] = col
-        end
-        local name = cols[1]
-        if name and name ~= "" then
-            map[name] = {
-                strategy = cols[2] or "",
-                uselightgbm = cols[3] or "",
-                collectdata = cols[4] or "",
-                prefer_asn = cols[5] or "",
-                tolerance = cols[6] or "",
-                policy_priority = cols[7] or "",
-                filter = cols[8] or ""
-            }
-        end
+local function file_sig(path)
+    if not path or path == "" then return "0:0" end
+    local st = mt.file_stat(path)
+    if st then
+        return tostring(st.mtime or 0) .. ":" .. tostring(st.size or 0)
     end
-    p:close()
-    return map
+    return nil
 end
 
-local function inspect_groups_yaml(yaml_path, match_cfg_arg)
-    local list = {}
-    if not yaml_path then return list end
-    local cmd = "ruby " .. shell_quote(OC_RB) .. " inspect_groups " .. shell_quote(yaml_path) .. " " .. shell_quote(match_cfg_arg or "") .. " 2>/dev/null"
+local function inspect_yaml_all(yaml_path, match_cfg_arg)
+    local smart_map = {}
+    local groups_list = {}
+    if not yaml_path then return smart_map, groups_list end
+
+    local ysig = file_sig(yaml_path)
+    local cache_sig = nil
+    if ysig then
+        local ssig = file_sig(MANAGED_STATE_FILE) or "none"
+        cache_sig = yaml_path .. "|" .. ysig .. "|" .. ssig .. "|" .. tostring(match_cfg_arg or "")
+        local cf = io.open(INSPECT_CACHE_FILE, "r")
+        if cf then
+            local craw = cf:read("*a") or ""
+            cf:close()
+            local cdata = json.parse(craw)
+            if type(cdata) == "table" and cdata.sig == cache_sig
+               and type(cdata.smart) == "table" and type(cdata.groups) == "table" then
+                return cdata.smart, cdata.groups
+            end
+        end
+    end
+
+    local cmd = "ruby " .. shell_quote(OC_RB) .. " inspect_all " .. shell_quote(yaml_path) .. " " .. shell_quote(match_cfg_arg or "") .. " 2>/dev/null"
     local p = io.popen(cmd)
-    if not p then return list end
+    if not p then return smart_map, groups_list end
     for line in p:lines() do
         local cols = {}
         for col in (line .. "\t"):gmatch("([^\t]*)\t") do
             cols[#cols + 1] = col
         end
-        local name = cols[1]
-        if name and name ~= "" then
-            list[#list + 1] = {
+        local tag = cols[1]
+        local name = cols[2]
+        if tag == "S" and name and name ~= "" then
+            smart_map[name] = {
+                strategy = cols[3] or "",
+                uselightgbm = cols[4] or "",
+                collectdata = cols[5] or "",
+                prefer_asn = cols[6] or "",
+                tolerance = cols[7] or "",
+                policy_priority = cols[8] or "",
+                filter = cols[9] or ""
+            }
+        elseif tag == "G" and name and name ~= "" then
+            groups_list[#groups_list + 1] = {
                 name = name,
-                type = cols[2] or "",
-                disabled = (cols[3] == "1"),
-                rule_count = tonumber(cols[4]) or 0,
-                parent_count = tonumber(cols[5]) or 0,
-                protected = (cols[6] == "1"),
-                protect_reason = cols[7] or "",
-                rules_preview = cols[8] or ""
+                type = cols[3] or "",
+                disabled = (cols[4] == "1"),
+                rule_count = tonumber(cols[5]) or 0,
+                parent_count = tonumber(cols[6]) or 0,
+                protected = (cols[7] == "1"),
+                protect_reason = cols[8] or "",
+                rules_preview = cols[9] or ""
             }
         end
     end
     p:close()
-    return list
+
+    if cache_sig and (next(smart_map) ~= nil or #groups_list > 0) then
+        local tmp = INSPECT_CACHE_FILE .. ".tmp." .. mt.get_self_pid()
+        local wf = io.open(tmp, "w")
+        if wf then
+            wf:write(json.stringify({ sig = cache_sig, smart = smart_map, groups = groups_list }) or "{}")
+            wf:close()
+            os.rename(tmp, INSPECT_CACHE_FILE)
+        end
+    end
+
+    return smart_map, groups_list
+end
+
+local function cmd_groups()
+    local smart_groups = {}
+    local all_groups = {}
+    local seen = { DIRECT = true, REJECT = true }
+    local gcode, graw = api_request("GET", "/group")
+    if gcode == 200 then
+        local gdata = json.parse(graw)
+        if gdata and type(gdata.proxies) == "table" then
+            for _, g in ipairs(gdata.proxies) do
+                local gname = g.name or ""
+                if gname ~= "" and not seen[gname] then
+                    seen[gname] = true
+                    all_groups[#all_groups + 1] = gname
+                end
+                if gname ~= "" and g.type == "Smart" then
+                    smart_groups[#smart_groups + 1] = gname
+                end
+            end
+        end
+    end
+    io.write(json.stringify({
+        smart_groups = smart_groups,
+        all_groups = all_groups
+    }))
 end
 
 local function cmd_status()
@@ -300,12 +332,11 @@ local function cmd_status()
     end
 
     local runtime_yaml = get_runtime_yaml()
-    local yaml_smart = inspect_smart_yaml(runtime_yaml)
     local match_guard_en = uci:get(CONF, "config", "match_guard_enable") or "1"
     local match_target = uci:get(CONF, "config", "match_proxy_target") or ""
     local match_auto_dir = uci:get(CONF, "config", "match_auto_direct") or "0"
     local match_cfg_arg = tostring(match_guard_en) .. "|" .. tostring(match_target) .. "|" .. tostring(match_auto_dir)
-    local groups_inventory = inspect_groups_yaml(runtime_yaml, match_cfg_arg)
+    local yaml_smart, groups_inventory = inspect_yaml_all(runtime_yaml, match_cfg_arg)
     local live_group_map = {}
     local smart_groups = {}
     local all_groups = { "DIRECT", "REJECT" }
@@ -458,7 +489,9 @@ elseif action == "close_conns" then
     cmd_close_conns(arg)
 elseif action == "status" then
     cmd_status()
+elseif action == "groups" then
+    cmd_groups()
 else
-    io.stderr:write("Usage: mt_openclash.lua {reload_config <yaml>|flush_smart|close_conns [...]|status}\n")
+    io.stderr:write("Usage: mt_openclash.lua {reload_config <yaml>|flush_smart|close_conns [...]|status|groups}\n")
     os.exit(1)
 end

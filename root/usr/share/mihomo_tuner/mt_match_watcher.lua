@@ -1,11 +1,15 @@
 #!/usr/bin/lua
 
 -- Real-time Mihomo /logs?level=info watcher for MATCH-Guard
--- Captures short-lived blocked/SNI-RST MATCH connections (e.g. ~50ms TLS resets)
--- that periodic /connections snapshots miss, queues them, and triggers fast probing.
+-- Uses native nixio TCP socket (zero persistent curl child process, zero secret in `ps`),
+-- falling back to chmod-600 curl config only if nixio is unavailable.
+
+package.path = "/usr/share/mihomo_tuner/?.lua;" .. package.path
 
 local json = require "luci.jsonc"
 local uci_mod = require "luci.model.uci"
+local mt = require "mt_common"
+local ok_nixio, nixio = pcall(require, "nixio")
 
 local CONF = "mihomo_tuner"
 local DATA_FILE = "/etc/mihomo_tuner/match_records.json"
@@ -15,52 +19,8 @@ local GUARD_LUA = "/usr/share/mihomo_tuner/mt_match_guard.lua"
 local DEDUP_WINDOW_SEC = 120
 local TRIGGER_COOLDOWN_SEC = 3
 local KNOWN_REFRESH_SEC = 45
-
-local function shell_quote(s)
-    return "'" .. tostring(s or ""):gsub("'", "'\\''") .. "'"
-end
-
-local function is_private_or_reserved_ip(ip)
-    if not ip or ip == "" then return true end
-    local a, b = ip:match("^(%d+)%.(%d+)%.%d+%.%d+$")
-    if a and b then
-        a, b = tonumber(a), tonumber(b)
-        if a == 0 or a == 10 or a == 127 then return true end
-        if a == 100 and b >= 64 and b <= 127 then return true end
-        if a == 169 and b == 254 then return true end
-        if a == 172 and b >= 16 and b <= 31 then return true end
-        if a == 192 and b == 168 then return true end
-        if a == 198 and (b == 18 or b == 19) then return true end
-        if a >= 224 then return true end
-        return false
-    end
-    local lip = ip:lower()
-    if lip == "::1" or lip == "::" or lip:match("^fe80:") or lip:match("^fc") or lip:match("^fd") or lip:match("^ff") then
-        return true
-    end
-    return false
-end
-
-local function sanitize_domain(raw)
-    if type(raw) ~= "string" then return nil end
-    local d = raw:lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub("%.$", "")
-    if d == "" or #d > 253 or d:find("[^%w%.-]") then return nil end
-    if d:match("^%d+%.%d+%.%d+%.%d+$") then return nil end
-    if not d:match("^[a-z0-9][a-z0-9%-%.]*%.[a-z][a-z0-9%-]+$") then return nil end
-    if d:find("%.%.") then return nil end
-    if d:match("%.lan$") or d:match("%.local$") or d:match("%.internal$") or d:match("%.arpa$") or d:match("%.invalid$") then
-        return nil
-    end
-    return d
-end
-
-local function sanitize_ip(raw)
-    if type(raw) ~= "string" then return nil end
-    local ip = raw:gsub("^%s+", ""):gsub("%s+$", "")
-    if ip == "" or not ip:match("^[0-9a-fA-F%.:]+$") then return nil end
-    if is_private_or_reserved_ip(ip) then return nil end
-    return ip
-end
+local MAX_QUEUE_BYTES = 65536
+local MAX_BUF_BYTES = 262144
 
 local function load_known_records()
     local known_dom, known_ip = {}, {}
@@ -87,38 +47,13 @@ local function load_known_records()
     return known_dom, known_ip
 end
 
-local function parse_match_payload(payload)
-    if type(payload) ~= "string" then return nil end
-    -- Example:
-    --   [TCP] 100.65.165.194:49866 --> www.nodeseek.com:443 match Match using 🐟 漏网之鱼[DIRECT]
-    --   [UDP] 192.168.100.171:51234 --> [2606:4700::1]:443 match Match using DIRECT
-    local dst = payload:match("%-%->%s+([^%s]+)%s+match%s+[Mm][Aa][Tt][Cc][Hh]")
-        or payload:match("%-%->%s+([^%s]+)%s+match%s+[Ff][Ii][Nn][Aa][Ll]")
-    if not dst or dst == "" then return nil end
-
-    local host, port_str
-    host, port_str = dst:match("^%[([^%]]+)%]:(%d+)$")
-    if not host then
-        host, port_str = dst:match("^(.+):(%d+)$")
-    end
-    if not host then
-        host = dst
-        port_str = "443"
-    end
-
-    local port_num = tonumber(port_str) or 443
-    local dom = sanitize_domain(host)
-    if dom then
-        return "domain", dom, port_num
-    end
-    local ip = sanitize_ip(host)
-    if ip then
-        return "ip", ip, port_num
-    end
-    return nil
-end
-
 local function append_queue(kind, key, port_num)
+    local rf = io.open(QUEUE_FILE, "r")
+    if rf then
+        local sz = rf:seek("end") or 0
+        rf:close()
+        if sz >= MAX_QUEUE_BYTES then return false end
+    end
     local f = io.open(QUEUE_FILE, "a")
     if not f then return false end
     f:write(string.format("%s\t%s\t%d\n", kind, key, tonumber(port_num) or 443))
@@ -131,9 +66,7 @@ local function get_runtime_cfg()
     local oc_en = (u:get(CONF, "config", "oc_enable") or "1") == "1"
     local mg_en = (u:get(CONF, "config", "match_guard_enable") or "1") == "1"
     local probe_ip = (u:get(CONF, "config", "match_probe_ip") or "1") == "1"
-    local port = u:get("openclash", "config", "cn_port") or "9090"
-    if not tostring(port):match("^%d+$") then port = "9090" end
-    local secret = u:get("openclash", "config", "dashboard_password") or ""
+    local port, secret = mt.get_oc_api_info(u)
     return oc_en and mg_en, probe_ip, port, secret
 end
 
@@ -156,50 +89,194 @@ local function prune_seen(now)
     seen_count = cnt
 end
 
+local function handle_log_line(line, probe_ip_en)
+    if not line or line == "" then return end
+    local lline = line:lower()
+    if not (lline:find("match match", 1, true) or lline:find("match final", 1, true)) then
+        return
+    end
+    local obj = json.parse(line)
+    local payload = (type(obj) == "table" and obj.payload) or line
+    local kind, key, port_num = mt.parse_match_payload(payload)
+    if not (kind and key and (kind == "domain" or probe_ip_en)) then
+        return
+    end
+
+    local now = os.time()
+    if (now - last_known_ts) >= KNOWN_REFRESH_SEC then
+        known_dom, known_ip = load_known_records()
+        last_known_ts = now
+    end
+
+    local is_known = (kind == "domain" and known_dom[key]) or (kind == "ip" and known_ip[key])
+    local cache_key = kind .. ":" .. key
+    local prev_ts = seen_recent[cache_key] or 0
+
+    if (not is_known) and (now - prev_ts) >= DEDUP_WINDOW_SEC then
+        if not seen_recent[cache_key] then
+            seen_count = seen_count + 1
+        end
+        seen_recent[cache_key] = now
+        prune_seen(now)
+
+        if append_queue(kind, key, port_num) then
+            if (now - last_trigger_ts) >= TRIGGER_COOLDOWN_SEC then
+                last_trigger_ts = now
+                os.execute("/usr/bin/lua " .. mt.shell_quote(GUARD_LUA) .. " scan --from-watcher >/dev/null 2>&1 &")
+            end
+        end
+    end
+end
+
+local function watch_via_nixio(port, secret, probe_ip_en)
+    local sock = nixio.connect("127.0.0.1", tonumber(port))
+    if not sock then return false end
+
+    sock:setopt("socket", "keepalive", 1)
+    sock:setopt("socket", "sndtimeo", 5)
+    sock:setopt("socket", "rcvtimeo", 60)
+
+    local req_lines = {
+        "GET /logs?level=info HTTP/1.1",
+        "Host: 127.0.0.1:" .. tostring(port),
+        "Accept: */*",
+        "Connection: close"
+    }
+    if secret and secret ~= "" then
+        local clean_sec = tostring(secret):gsub("[\r\n]", "")
+        req_lines[#req_lines + 1] = "Authorization: Bearer " .. clean_sec
+    end
+    local req = table.concat(req_lines, "\r\n") .. "\r\n\r\n"
+
+    local sent = 0
+    while sent < #req do
+        local n = sock:send(req, sent + 1)
+        if not n or n <= 0 then
+            sock:close()
+            return false
+        end
+        sent = sent + n
+    end
+
+    local raw_buf = ""
+    local body_buf = ""
+    local headers_done = false
+    local is_chunked = false
+    local cur_probe_ip = probe_ip_en
+    local eagain = nixio.const and nixio.const.EAGAIN
+    local ewould = nixio.const and nixio.const.EWOULDBLOCK
+
+    while true do
+        local chunk, err_code = sock:recv(4096)
+        if chunk == nil then
+            if (eagain and err_code == eagain) or (ewould and err_code == ewould) then
+                -- Idle read timeout: re-check UCI config so disable takes effect without waiting for restart
+                local en, next_probe_ip, next_port, next_secret = get_runtime_cfg()
+                if not en then
+                    sock:close()
+                    os.exit(0)
+                end
+                if next_port ~= port or next_secret ~= secret then
+                    sock:close()
+                    return true
+                end
+                cur_probe_ip = next_probe_ip
+            else
+                sock:close()
+                return false
+            end
+        elseif chunk == "" then
+            sock:close()
+            return true
+        else
+            raw_buf = raw_buf .. chunk
+            if #raw_buf > MAX_BUF_BYTES then
+                sock:close()
+                return false
+            end
+
+            if not headers_done then
+                local hdr_end = raw_buf:find("\r\n\r\n", 1, true)
+                if hdr_end then
+                    local hdr_block = raw_buf:sub(1, hdr_end - 1)
+                    local status_code = tonumber(hdr_block:match("^HTTP/%d+%.%d+%s+(%d+)")) or 0
+                    if status_code ~= 200 then
+                        sock:close()
+                        return false
+                    end
+                    is_chunked = (hdr_block:lower():find("transfer%-encoding:%s*chunked") ~= nil)
+                    raw_buf = raw_buf:sub(hdr_end + 4)
+                    headers_done = true
+                end
+            end
+
+            if headers_done then
+                if is_chunked then
+                    while true do
+                        local crlf = raw_buf:find("\r\n", 1, true)
+                        if not crlf then break end
+                        local hex = raw_buf:sub(1, crlf - 1):match("^%s*([0-9a-fA-F]+)")
+                        local clen = hex and tonumber(hex, 16)
+                        if not clen then
+                            sock:close()
+                            return false
+                        end
+                        if clen == 0 then
+                            sock:close()
+                            return true
+                        end
+                        if #raw_buf < (crlf + clen + 3) then
+                            break
+                        end
+                        body_buf = body_buf .. raw_buf:sub(crlf + 2, crlf + 1 + clen)
+                        raw_buf = raw_buf:sub(crlf + clen + 4)
+                    end
+                else
+                    body_buf = body_buf .. raw_buf
+                    raw_buf = ""
+                end
+
+                while true do
+                    local nl = body_buf:find("\n", 1, true)
+                    if not nl then break end
+                    local line = body_buf:sub(1, nl - 1):gsub("\r$", "")
+                    body_buf = body_buf:sub(nl + 1)
+                    handle_log_line(line, cur_probe_ip)
+                end
+
+                if #body_buf > MAX_BUF_BYTES then
+                    body_buf = ""
+                end
+            end
+        end
+    end
+end
+
+local function watch_via_curl(port, secret, probe_ip_en)
+    local auth_cfg = mt.create_auth_curl_cfg(secret)
+    local auth_arg = auth_cfg and ("-K " .. mt.shell_quote(auth_cfg)) or ""
+    local url = "http://127.0.0.1:" .. port .. "/logs?level=info"
+    local cmd = "exec curl -s -N --no-buffer --connect-timeout 5 --keepalive-time 30 " .. auth_arg .. " " .. mt.shell_quote(url) .. " 2>/dev/null"
+    local p = io.popen(cmd, "r")
+    if p then
+        for line in p:lines() do
+            handle_log_line(line, probe_ip_en)
+        end
+        p:close()
+    end
+    if auth_cfg then os.remove(auth_cfg) end
+end
+
 while true do
     local enabled, probe_ip_en, port, secret = get_runtime_cfg()
     if not enabled then
         os.exit(0)
     end
 
-    local auth = (secret ~= "") and ("-H " .. shell_quote("Authorization: Bearer " .. secret)) or ""
-    local url = "http://127.0.0.1:" .. port .. "/logs?level=info"
-    local cmd = "exec curl -s -N --no-buffer --connect-timeout 5 --keepalive-time 30 " .. auth .. " " .. shell_quote(url) .. " 2>/dev/null"
-
-    local p = io.popen(cmd, "r")
-    if p then
-        for line in p:lines() do
-            if line:find("match Match", 1, true) or line:find("match Final", 1, true) then
-                local obj = json.parse(line)
-                local payload = (type(obj) == "table" and obj.payload) or line
-                local kind, key, port_num = parse_match_payload(payload)
-                if kind and key and (kind == "domain" or probe_ip_en) then
-                    local now = os.time()
-                    if (now - last_known_ts) >= KNOWN_REFRESH_SEC then
-                        known_dom, known_ip = load_known_records()
-                        last_known_ts = now
-                    end
-
-                    local is_known = (kind == "domain" and known_dom[key]) or (kind == "ip" and known_ip[key])
-                    local cache_key = kind .. ":" .. key
-                    local prev_ts = seen_recent[cache_key] or 0
-
-                    if (not is_known) and (now - prev_ts) >= DEDUP_WINDOW_SEC then
-                        seen_recent[cache_key] = now
-                        seen_count = seen_count + 1
-                        prune_seen(now)
-
-                        if append_queue(kind, key, port_num) then
-                            if (now - last_trigger_ts) >= TRIGGER_COOLDOWN_SEC then
-                                last_trigger_ts = now
-                                os.execute("/usr/bin/lua " .. shell_quote(GUARD_LUA) .. " scan --from-watcher >/dev/null 2>&1 &")
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        p:close()
+    if ok_nixio and nixio and nixio.connect then
+        watch_via_nixio(port, secret, probe_ip_en)
+    else
+        watch_via_curl(port, secret, probe_ip_en)
     end
 
     -- Stream closed (Mihomo reloading/restarting or not up yet); back off briefly and reconnect

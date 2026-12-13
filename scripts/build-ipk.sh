@@ -1,21 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build OpenWrt opkg (.ipk) and portable tarball (.tar.gz) for luci-app-mihomo-tuner
+# Build OpenWrt opkg (.ipk), OpenWrt 25.12+ apk (.apk), and portable tarball (.tar.gz)
 # Usage:
-#   scripts/build-ipk.sh [--arch x86_64|arm64|armv7|all] [--cfst /path/to/cfst] [--version X.Y.Z] [--release N] [--out-dir dist]
+#   scripts/build-ipk.sh [--arch x86_64|arm64|armv7|all] [--format auto|both|ipk|apk]
+#                        [--cfst /path/to/cfst] [--apk-bin /path/to/apk]
+#                        [--version X.Y.Z] [--release N] [--out-dir dist]
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="${ROOT_DIR}/dist"
 TARGET_ARCH="x86_64"
+PKG_FORMAT="auto"
 CFST_BIN=""
+APK_BIN=""
 PKG_VERSION_OVERRIDE=""
 PKG_RELEASE_OVERRIDE=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --arch)    TARGET_ARCH="$2"; shift 2 ;;
+        --format)  PKG_FORMAT="$2"; shift 2 ;;
         --cfst)    CFST_BIN="$2"; shift 2 ;;
+        --apk-bin) APK_BIN="$2"; shift 2 ;;
         --version) PKG_VERSION_OVERRIDE="$2"; shift 2 ;;
         --release) PKG_RELEASE_OVERRIDE="$2"; shift 2 ;;
         --out-dir) OUT_DIR="$2"; shift 2 ;;
@@ -26,38 +32,55 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+case "$PKG_FORMAT" in
+    auto|both|ipk|apk) ;;
+    *)
+        echo "Unsupported --format: ${PKG_FORMAT} (expected auto|both|ipk|apk)" >&2
+        exit 1
+        ;;
+esac
+
 PKG_NAME=$(awk -F':=' '/^PKG_NAME:=/{print $2; exit}' "${ROOT_DIR}/Makefile" | tr -d '[:space:]')
 PKG_VERSION="${PKG_VERSION_OVERRIDE:-$(awk -F':=' '/^PKG_VERSION:=/{print $2; exit}' "${ROOT_DIR}/Makefile" | tr -d '[:space:]')}"
 PKG_RELEASE="${PKG_RELEASE_OVERRIDE:-$(awk -F':=' '/^PKG_RELEASE:=/{print $2; exit}' "${ROOT_DIR}/Makefile" | tr -d '[:space:]')}"
 PKG_LICENSE=$(awk -F':=' '/^PKG_LICENSE:=/{print $2; exit}' "${ROOT_DIR}/Makefile" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
 PKG_MAINTAINER=$(awk -F':=' '/^PKG_MAINTAINER:=/{print $2; exit}' "${ROOT_DIR}/Makefile" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+RAW_LUCI_DEPS=$(awk -F':=' '/^LUCI_DEPENDS:=/{print $2; exit}' "${ROOT_DIR}/Makefile" | tr '+' ' ' | xargs)
+
+APK_DEPENDS="libc${RAW_LUCI_DEPS:+ ${RAW_LUCI_DEPS}}"
+OPKG_DEPENDS=$(printf '%s\n' "$APK_DEPENDS" | awk '{$1=$1; gsub(/ /, ", "); print}')
 
 PKG_VERSION="${PKG_VERSION#v}"
 FULL_VERSION="${PKG_VERSION}-${PKG_RELEASE}"
+APK_VERSION="${PKG_VERSION}-r${PKG_RELEASE}"
 
-# Determine opkg Architecture field and output suffix:
-# - x86_64 uses exact opkg arch "x86_64"
-# - arm64/armv7 use opkg arch "all" so opkg accepts it across all ARM sub-architectures
+# Determine opkg & apk Architecture fields and output suffix:
+# - x86_64 uses exact arch "x86_64"
+# - arm64/armv7 use opkg "all" and apk "noarch" so packages install across all ARM sub-architectures
 #   (aarch64_generic, aarch64_cortex-a53, arm_cortex-a7_neon-vfpv4, etc.)
 case "$TARGET_ARCH" in
     x86_64)
         OPKG_ARCH="x86_64"
+        APK_ARCH="x86_64"
         ARCH_LABEL="x86_64"
         CFST_DESC="includes x86_64 cfst binary"
         [ -z "$CFST_BIN" ] && [ -f "${ROOT_DIR}/root/usr/bin/cfst" ] && CFST_BIN="${ROOT_DIR}/root/usr/bin/cfst"
         ;;
     arm64|aarch64)
         OPKG_ARCH="all"
+        APK_ARCH="noarch"
         ARCH_LABEL="arm64"
         CFST_DESC="includes arm64/aarch64 cfst binary"
         ;;
     armv7|arm)
         OPKG_ARCH="all"
+        APK_ARCH="noarch"
         ARCH_LABEL="armv7"
         CFST_DESC="includes armv7 cfst binary"
         ;;
     all|noarch)
         OPKG_ARCH="all"
+        APK_ARCH="noarch"
         ARCH_LABEL="all-nocfst"
         CFST_DESC="noarch scripts only, without bundled cfst binary"
         CFST_BIN=""
@@ -68,8 +91,36 @@ case "$TARGET_ARCH" in
         ;;
 esac
 
+# Detect apk-tools v3 (mkpkg support) when building .apk
+BUILD_IPK=1
+BUILD_APK=0
+[ "$PKG_FORMAT" = "apk" ] && BUILD_IPK=0
+
+if [ -z "$APK_BIN" ] && command -v apk >/dev/null 2>&1; then
+    APK_BIN="$(command -v apk)"
+fi
+
+APK_HAS_MKPKG=0
+if [ -n "$APK_BIN" ] && [ -x "$APK_BIN" ] && "$APK_BIN" mkpkg --help >/dev/null 2>&1; then
+    APK_HAS_MKPKG=1
+fi
+
+case "$PKG_FORMAT" in
+    both|apk)
+        if [ "$APK_HAS_MKPKG" -ne 1 ]; then
+            echo "Error: --format ${PKG_FORMAT} requires apk-tools v3 with 'apk mkpkg' (pass --apk-bin /path/to/apk)" >&2
+            exit 1
+        fi
+        BUILD_APK=1
+        ;;
+    auto)
+        [ "$APK_HAS_MKPKG" -eq 1 ] && BUILD_APK=1
+        ;;
+esac
+
 if [ "$ARCH_LABEL" != "all-nocfst" ] && [ ! -f "$CFST_BIN" ]; then
     echo "Error: cfst binary not found for arch '${ARCH_LABEL}': ${CFST_BIN:-<unset>}" >&2
+    echo "Hint: download cfst from https://github.com/XIU2/CloudflareSpeedTest/releases and pass --cfst /path/to/cfst, or use --arch all for a noarch package." >&2
     exit 1
 fi
 
@@ -152,7 +203,7 @@ INSTALLED_SIZE=$(du -sk "${DATA_DIR}" | awk '{print $1 * 1024}')
 cat > "${CTRL_DIR}/control" <<EOF
 Package: ${PKG_NAME}
 Version: ${FULL_VERSION}
-Depends: libc, curl, dnsmasq, luci-base, luci-compat, luci-lib-jsonc, ruby, ruby-yaml
+Depends: ${OPKG_DEPENDS}
 Source: https://github.com/tuxco-de/luci-app-mihomo-tuner
 License: ${PKG_LICENSE:-MIT}
 Section: luci
@@ -186,7 +237,7 @@ rm -rf /tmp/luci-indexcache /tmp/luci-modulecache/
 /etc/init.d/rpcd reload 2>/dev/null || true
 /etc/init.d/mihomo_tuner enable 2>/dev/null || true
 /usr/bin/lua /usr/share/mihomo_tuner/mt_match_guard.lua sync >/dev/null 2>&1 || true
-/etc/init.d/mihomo_tuner start 2>/dev/null || true
+/etc/init.d/mihomo_tuner restart 2>/dev/null || /etc/init.d/mihomo_tuner start 2>/dev/null || true
 exit 0
 EOF
 
@@ -201,17 +252,47 @@ EOF
 chmod 0644 "${CTRL_DIR}/control" "${CTRL_DIR}/conffiles"
 chmod 0755 "${CTRL_DIR}/postinst" "${CTRL_DIR}/prerm"
 
-# 3. Assemble OpenWrt .ipk (tar.gz containing ./debian-binary, ./data.tar.gz, ./control.tar.gz)
-printf '2.0\n' > "${IPK_DIR}/debian-binary"
-chmod 0644 "${IPK_DIR}/debian-binary"
+# 3. Assemble OpenWrt .ipk (opkg format: OpenWrt <= 24.10 / iStoreOS)
+if [ "$BUILD_IPK" -eq 1 ]; then
+    printf '2.0\n' > "${IPK_DIR}/debian-binary"
+    chmod 0644 "${IPK_DIR}/debian-binary"
 
-make_tar_gz "${DATA_DIR}" "${IPK_DIR}/data.tar.gz" .
-make_tar_gz "${CTRL_DIR}" "${IPK_DIR}/control.tar.gz" ./control ./conffiles ./postinst ./prerm
+    make_tar_gz "${DATA_DIR}" "${IPK_DIR}/data.tar.gz" .
+    make_tar_gz "${CTRL_DIR}" "${IPK_DIR}/control.tar.gz" ./control ./conffiles ./postinst ./prerm
 
-IPK_FILE="${OUT_DIR}/${PKG_NAME}_${FULL_VERSION}_${ARCH_LABEL}.ipk"
-make_tar_gz "${IPK_DIR}" "${IPK_FILE}" ./debian-binary ./data.tar.gz ./control.tar.gz
+    IPK_FILE="${OUT_DIR}/${PKG_NAME}_${FULL_VERSION}_${ARCH_LABEL}.ipk"
+    make_tar_gz "${IPK_DIR}" "${IPK_FILE}" ./debian-binary ./data.tar.gz ./control.tar.gz
+    echo "Built IPK:     ${IPK_FILE}"
+fi
 
-# 4. Assemble portable tarball (install.sh workflow for direct SSH install)
+# 4. Assemble OpenWrt .apk (APK v3 format: OpenWrt 25.12+ / Snapshot)
+if [ "$BUILD_APK" -eq 1 ]; then
+    APK_FILE="${OUT_DIR}/${PKG_NAME}_${APK_VERSION}_${ARCH_LABEL}.apk"
+    APK_CMD=("$APK_BIN" mkpkg
+        --info "name:${PKG_NAME}"
+        --info "version:${APK_VERSION}"
+        --info "description:OpenWrt/iStoreOS Mihomo (Meta Smart) tuning suite (${CFST_DESC})"
+        --info "arch:${APK_ARCH}"
+        --info "license:${PKG_LICENSE:-MIT}"
+        --info "origin:${PKG_NAME}"
+        --info "url:https://github.com/tuxco-de/luci-app-mihomo-tuner"
+        --info "maintainer:${PKG_MAINTAINER:-Veegn}"
+        --info "depends:${APK_DEPENDS}"
+        --script "post-install:${CTRL_DIR}/postinst"
+        --script "post-upgrade:${CTRL_DIR}/postinst"
+        --script "pre-deinstall:${CTRL_DIR}/prerm"
+        --files "${DATA_DIR}"
+        --output "${APK_FILE}"
+    )
+    if command -v fakeroot >/dev/null 2>&1; then
+        fakeroot "${APK_CMD[@]}"
+    else
+        "${APK_CMD[@]}"
+    fi
+    echo "Built APK:     ${APK_FILE}"
+fi
+
+# 5. Assemble portable tarball (install.sh workflow for direct SSH install)
 mkdir -p "${PORTABLE_DIR}/luasrc" "${PORTABLE_DIR}/root"
 cp "${ROOT_DIR}/install.sh" "${ROOT_DIR}/Makefile" "${ROOT_DIR}/README.md" "${PORTABLE_DIR}/"
 cp -R "${ROOT_DIR}/luasrc/controller" "${ROOT_DIR}/luasrc/model" "${ROOT_DIR}/luasrc/view" "${PORTABLE_DIR}/luasrc/"
@@ -227,5 +308,4 @@ find "${PORTABLE_DIR}" -name '.DS_Store' -delete
 TAR_FILE="${OUT_DIR}/${PKG_NAME}-${FULL_VERSION}-${ARCH_LABEL}.tar.gz"
 make_tar_gz "${PORTABLE_DIR}" "${TAR_FILE}" .
 
-echo "Built IPK:     ${IPK_FILE}"
 echo "Built Tarball: ${TAR_FILE}"

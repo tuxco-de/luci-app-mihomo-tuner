@@ -149,7 +149,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳ 同步重载中...";
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_sync")%>', { method: "POST" })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_sync")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -168,7 +168,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳ 刷新中...";
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_flush_smart")%>', { method: "POST" })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_flush_smart")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -187,7 +187,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳ 清理中...";
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_close_conns")%>', { method: "POST" })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_close_conns")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;

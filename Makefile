@@ -1,13 +1,11 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-mihomo-tuner
-PKG_VERSION:=2.0.0
+PKG_VERSION:=2.2.0
 PKG_RELEASE:=1
 PKG_LICENSE:=MIT
 PKG_MAINTAINER:=Veegn <veegn.me@gmail.com>
-
-# Prevent OpenWrt sstrip from corrupting bundled statically-linked Go binary (cfst)
-RSTRIP:=:
+PKGARCH:=all
 
 LUCI_TITLE:=LuCI Mihomo Tuner (Smart Policy, MATCH Guard, LightGBM & CF Node Optimizer)
 LUCI_DESCRIPTION:=OpenWrt/iStoreOS Mihomo (Meta Smart) non-intrusive tuning suite featuring Smart policy optimization, LightGBM dataset governance & custom Model.bin management, MATCH fallback traffic auto-probing & dynamic hot-reload rules, and Cloudflare CDN proxy-node IP optimization.

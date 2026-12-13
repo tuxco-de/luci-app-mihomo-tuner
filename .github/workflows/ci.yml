@@ -31,6 +31,7 @@ concurrency:
 
 env:
   DEFAULT_CFST_VERSION: v2.3.5
+  APK_TOOLS_VERSION: v3.0.0
 
 jobs:
   lint-and-test:
@@ -45,7 +46,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq lua5.1 ruby shellcheck jq
 
-      - name: Check Shell scripts syntax
+      - name: Check Shell scripts syntax & ShellCheck
         run: |
           sh -n root/usr/share/mihomo_tuner/mihomo_tuner.sh
           sh -n root/usr/share/mihomo_tuner/mt_smart_csv.sh
@@ -70,7 +71,7 @@ jobs:
 
       - name: Check Lua 5.1 syntax (OpenWrt target runtime)
         run: |
-          for f in luasrc/controller/*.lua luasrc/model/cbi/*.lua root/usr/share/mihomo_tuner/*.lua; do
+          for f in luasrc/controller/*.lua luasrc/model/cbi/*.lua root/usr/share/mihomo_tuner/*.lua scripts/test-lua-units.lua; do
             luac5.1 -p "$f"
             echo "Lua 5.1 OK: $f"
           done
@@ -95,37 +96,21 @@ jobs:
       - name: Check Python LightGBM trainer syntax
         run: python3 -m py_compile ml/train_smart_gbm.py
 
-      - name: Run mt_openclash.rb & mt_smart_csv.sh unit tests
+      - name: Run unit tests (Ruby patcher, Smart CSV & Lua common)
         run: |
           ruby scripts/test-patcher.rb
           bash scripts/test-smart-csv.sh
+          lua5.1 scripts/test-lua-units.lua
 
   build:
-    name: Build IPK (${{ matrix.arch }})
+    name: Build IPK & APK Packages (Multi-Arch)
     needs: lint-and-test
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x86_64
-            cfst_asset: cfst_linux_amd64.tar.gz
-            elf_expect: x86-64
-          - arch: arm64
-            cfst_asset: cfst_linux_arm64.tar.gz
-            elf_expect: aarch64
-          - arch: armv7
-            cfst_asset: cfst_linux_armv7.tar.gz
-            elf_expect: ARM
-          - arch: all
-            cfst_asset: ""
-            elf_expect: ""
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Resolve package version
+      - name: Resolve package & cfst versions
         id: meta
         run: |
           if [ -n "${{ github.event.inputs.pkg_version }}" ]; then
@@ -142,84 +127,178 @@ jobs:
           [ -z "$cfst_ver" ] && cfst_ver="${DEFAULT_CFST_VERSION}"
           echo "cfst_version=${cfst_ver}" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare cfst binary (${{ matrix.arch }})
-        id: cfst
-        run: |
-          arch="${{ matrix.arch }}"
-          asset="${{ matrix.cfst_asset }}"
-          cfst_ver="${{ steps.meta.outputs.cfst_version }}"
+      - name: Cache apk-tools v3 host binary
+        id: apk-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/apk-tools
+          key: apk-tools-${{ env.APK_TOOLS_VERSION }}-${{ runner.os }}-${{ runner.arch }}-v1
 
-          if [ "$arch" = "all" ]; then
-            echo "bin=" >> "$GITHUB_OUTPUT"
+      - name: Install fakeroot & build apk-tools v3 (on cache miss)
+        run: |
+          sudo apt-get update -qq
+          APK_BIN="$HOME/.cache/apk-tools/apk"
+          if [ -x "$APK_BIN" ] && "$APK_BIN" mkpkg --help >/dev/null 2>&1; then
+            sudo apt-get install -y -qq fakeroot
+            echo "Restored cached apk-tools v3: $("$APK_BIN" --version)"
             exit 0
           fi
 
-          mkdir -p /tmp/cfst-dl
-          url="https://github.com/XIU2/CloudflareSpeedTest/releases/download/${cfst_ver}/${asset}"
-          echo "Downloading ${url}..."
-          if curl -fsSL --retry 3 --retry-delay 3 -o "/tmp/cfst-dl/${asset}" "$url"; then
-            tar -xzf "/tmp/cfst-dl/${asset}" -C /tmp/cfst-dl
-            bin_path="$(find /tmp/cfst-dl -maxdepth 2 -type f \( -name 'cfst' -o -name 'CloudflareST' \) | head -n 1)"
+          sudo apt-get install -y -qq fakeroot meson ninja-build pkg-config libssl-dev zlib1g-dev
+          rm -rf /tmp/apk-tools
+          git clone --depth 1 --branch "${APK_TOOLS_VERSION}" https://gitlab.alpinelinux.org/alpine/apk-tools.git /tmp/apk-tools
+
+          opts=(-Ddefault_library=static)
+          grep -q "'docs'" /tmp/apk-tools/meson_options.txt && opts+=(-Ddocs=disabled)
+          grep -q "'lua'" /tmp/apk-tools/meson_options.txt && opts+=(-Dlua=disabled)
+          grep -q "'help'" /tmp/apk-tools/meson_options.txt && opts+=(-Dhelp=disabled)
+          grep -q "'zstd'" /tmp/apk-tools/meson_options.txt && opts+=(-Dzstd=disabled)
+          grep -q "'tests'" /tmp/apk-tools/meson_options.txt && opts+=(-Dtests=disabled)
+          grep -q "'url_backend'" /tmp/apk-tools/meson_options.txt && opts+=(-Durl_backend=wget)
+
+          meson setup /tmp/apk-tools/build /tmp/apk-tools "${opts[@]}"
+          ninja -C /tmp/apk-tools/build src/apk
+
+          mkdir -p "$HOME/.cache/apk-tools"
+          install -m 0755 /tmp/apk-tools/build/src/apk "$APK_BIN"
+          rm -rf /tmp/apk-tools
+
+          "$APK_BIN" --version
+          "$APK_BIN" mkpkg --help >/dev/null
+
+      - name: Cache multi-arch cfst binaries
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/cfst/${{ steps.meta.outputs.cfst_version }}
+          key: cfst-${{ steps.meta.outputs.cfst_version }}-v1
+
+      - name: Download & verify multi-arch cfst binaries
+        run: |
+          cfst_ver="${{ steps.meta.outputs.cfst_version }}"
+          cache_dir="$HOME/.cache/cfst/${cfst_ver}"
+          mkdir -p "$cache_dir"
+
+          download_cfst() {
+            local arch="$1" asset="$2" elf_expect="$3"
+            local out_bin="${cache_dir}/cfst_${arch}"
+            if [ -x "$out_bin" ] && file "$out_bin" | grep -qi "$elf_expect"; then
+              echo "Using cached cfst (${arch}): $(file "$out_bin")"
+              return 0
+            fi
+
+            local tmp_d
+            tmp_d="$(mktemp -d)"
+            local url="https://github.com/XIU2/CloudflareSpeedTest/releases/download/${cfst_ver}/${asset}"
+            echo "Downloading ${url}..."
+            curl -fsSL --retry 3 --retry-delay 3 -o "${tmp_d}/${asset}" "$url"
+            tar -xzf "${tmp_d}/${asset}" -C "$tmp_d"
+            local bin_path
+            bin_path="$(find "$tmp_d" -maxdepth 2 -type f \( -name 'cfst' -o -name 'CloudflareST' \) | head -n 1)"
             if [ -z "$bin_path" ] || [ ! -f "$bin_path" ]; then
               echo "Error: cfst binary not found in ${asset}" >&2
+              rm -rf "$tmp_d"
               exit 1
             fi
-            chmod 0755 "$bin_path"
-            file_info="$(file "$bin_path")"
-            echo "Downloaded binary: ${file_info}"
-            echo "$file_info" | grep -qi "${{ matrix.elf_expect }}"
-            echo "bin=${bin_path}" >> "$GITHUB_OUTPUT"
-          elif [ "$arch" = "x86_64" ] && [ -f "root/usr/bin/cfst" ]; then
-            echo "Fallback to bundled root/usr/bin/cfst"
-            echo "bin=${PWD}/root/usr/bin/cfst" >> "$GITHUB_OUTPUT"
-          else
-            echo "Error: failed to download ${url}" >&2
-            exit 1
-          fi
+            install -m 0755 "$bin_path" "$out_bin"
+            rm -rf "$tmp_d"
 
-      - name: Build OpenWrt .ipk and portable tarball
+            local file_info
+            file_info="$(file "$out_bin")"
+            echo "Verified ${arch}: ${file_info}"
+            echo "$file_info" | grep -qi "$elf_expect"
+          }
+
+          download_cfst x86_64 cfst_linux_amd64.tar.gz x86-64
+          download_cfst arm64  cfst_linux_arm64.tar.gz aarch64
+          download_cfst armv7  cfst_linux_armv7.tar.gz ARM
+
+      - name: Build .ipk, .apk and portable .tar.gz for all targets
         run: |
           chmod +x scripts/build-ipk.sh
-          args=(--arch "${{ matrix.arch }}" --version "${{ steps.meta.outputs.version }}" --out-dir dist)
-          if [ -n "${{ steps.cfst.outputs.bin }}" ]; then
-            args+=(--cfst "${{ steps.cfst.outputs.bin }}")
-          fi
-          ./scripts/build-ipk.sh "${args[@]}"
+          APK_BIN="$HOME/.cache/apk-tools/apk"
+          cfst_dir="$HOME/.cache/cfst/${{ steps.meta.outputs.cfst_version }}"
+          ver="${{ steps.meta.outputs.version }}"
 
-      - name: Verify generated .ipk structure
+          rm -rf dist && mkdir -p dist
+          for arch in x86_64 arm64 armv7 all; do
+            echo "=== Building ${arch} (ipk + apk + tar.gz) ==="
+            args=(--arch "$arch" --format both --apk-bin "$APK_BIN" --version "$ver" --out-dir dist)
+            if [ "$arch" != "all" ]; then
+              args+=(--cfst "${cfst_dir}/cfst_${arch}")
+            fi
+            ./scripts/build-ipk.sh "${args[@]}"
+          done
+
+      - name: Verify generated .ipk and .apk packages
         run: |
-          ipk="$(ls dist/*.ipk | head -n 1)"
-          echo "Inspecting ${ipk}..."
-          tar -tzf "$ipk" | grep -q 'debian-binary'
-          tar -tzf "$ipk" | grep -q 'control.tar.gz'
-          tar -tzf "$ipk" | grep -q 'data.tar.gz'
+          APK_BIN="$HOME/.cache/apk-tools/apk"
+          for arch_label in x86_64 arm64 armv7 all-nocfst; do
+            ipk="$(ls dist/*_${arch_label}.ipk | head -n 1)"
+            apk="$(ls dist/*_${arch_label}.apk | head -n 1)"
+            echo "=== Verifying ${arch_label} ==="
+            echo "IPK: ${ipk}"
+            echo "APK: ${apk}"
 
-          verify_dir="$(mktemp -d)"
-          tar -xzf "$ipk" -C "$verify_dir"
-          [ "$(cat "${verify_dir}/debian-binary")" = "2.0" ]
+            # 1. Verify .ipk structure
+            tar -tzf "$ipk" | grep -q 'debian-binary'
+            tar -tzf "$ipk" | grep -q 'control.tar.gz'
+            tar -tzf "$ipk" | grep -q 'data.tar.gz'
 
-          echo "=== control ==="
-          tar -xzf "${verify_dir}/control.tar.gz" -O ./control
-          tar -tzf "${verify_dir}/control.tar.gz" | grep -q 'postinst'
-          tar -tzf "${verify_dir}/control.tar.gz" | grep -q 'prerm'
-          tar -tzf "${verify_dir}/control.tar.gz" | grep -q 'conffiles'
+            verify_dir="$(mktemp -d)"
+            tar -xzf "$ipk" -C "$verify_dir"
+            [ "$(cat "${verify_dir}/debian-binary")" = "2.0" ]
+            tar -tzf "${verify_dir}/control.tar.gz" | grep -q 'postinst'
+            tar -tzf "${verify_dir}/control.tar.gz" | grep -q 'prerm'
+            tar -tzf "${verify_dir}/control.tar.gz" | grep -q 'conffiles'
+            tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/lib/lua/luci/controller/mihomo_tuner.lua'
+            tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mt_common.lua'
+            tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mt_match_watcher.lua'
+            tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'www/luci-static/resources/mihomo_tuner/tuner.css'
+            if [ "$arch_label" != "all-nocfst" ]; then
+              tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/bin/cfst'
+            fi
+            rm -rf "$verify_dir"
 
-          echo "=== data payload ==="
-          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/lib/lua/luci/controller/mihomo_tuner.lua'
-          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mihomo_tuner.sh'
-          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mt_openclash.rb'
-          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/share/mihomo_tuner/mt_match_guard.lua'
-          tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'www/luci-static/resources/mihomo_tuner/tuner.css'
-          if [ "${{ matrix.arch }}" != "all" ]; then
-            tar -tzf "${verify_dir}/data.tar.gz" | grep -q 'usr/bin/cfst'
-          fi
-          rm -rf "$verify_dir"
-          echo "IPK verification passed!"
+            # 2. Verify .apk (APK v3 ADB structure, metadata, scripts & payload)
+            dump="$("$APK_BIN" adbdump "$apk")"
+            echo "$dump" | grep -q 'name: luci-app-mihomo-tuner'
+            echo "$dump" | grep -q 'version: '
+            echo "$dump" | grep -q 'luci-compat'
+            echo "$dump" | grep -q 'ruby-yaml'
+            echo "$dump" | grep -q 'post-install:'
+            echo "$dump" | grep -q 'post-upgrade:'
+            echo "$dump" | grep -q 'pre-deinstall:'
+            echo "$dump" | grep -q 'mt_common.lua'
+            echo "$dump" | grep -q 'tuner.css'
+            if [ "$arch_label" != "all-nocfst" ]; then
+              echo "$dump" | grep -q 'name: cfst'
+            fi
+            echo "Verified ${arch_label} (.ipk & .apk) OK!"
+          done
+
+      - name: Generate SHA256SUMS & build summary
+        run: |
+          cd dist
+          sha256sum *.ipk *.apk *.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+          {
+            echo "### 📦 Build Artifacts (\`v${{ steps.meta.outputs.version }}\`)"
+            echo ""
+            echo "| File | Format | Size |"
+            echo "| :--- | :---: | ---: |"
+            for f in *.ipk *.apk *.tar.gz; do
+              ext="${f##*.}"
+              [ "$ext" = "gz" ] && ext="tar.gz"
+              sz="$(du -h "$f" | awk '{print $1}')"
+              echo "| \`${f}\` | \`${ext}\` | ${sz} |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: luci-app-mihomo-tuner-${{ matrix.arch }}
+          name: luci-app-mihomo-tuner-packages
           path: dist/*
           retention-days: 30
           if-no-files-found: error
@@ -232,17 +311,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download all build artifacts
+      - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
+          name: luci-app-mihomo-tuner-packages
           path: release-assets
-          merge-multiple: true
-
-      - name: Generate SHA256SUMS.txt
-        run: |
-          cd release-assets
-          sha256sum *.ipk *.tar.gz > SHA256SUMS.txt
-          cat SHA256SUMS.txt
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -250,23 +323,33 @@ jobs:
           generate_release_notes: true
           files: |
             release-assets/*.ipk
+            release-assets/*.apk
             release-assets/*.tar.gz
             release-assets/SHA256SUMS.txt
           body: |
             ## 安装方式
 
-            ### 方式一：通过 `opkg` 安装 `.ipk`（推荐）
+            ### 方式一：OpenWrt 25.12+ / Snapshot（`apk` 安装 `.apk`）
+            根据路由器架构下载对应 `.apk` 上传至路由器 `/tmp` 目录后执行：
+            ```sh
+            apk update
+            apk add --allow-untrusted /tmp/luci-app-mihomo-tuner_*.apk
+            ```
+
+            ### 方式二：OpenWrt 24.10 及以下 / iStoreOS（`opkg` 安装 `.ipk`）
             根据路由器架构下载对应 `.ipk` 上传至路由器 `/tmp` 目录后执行：
             ```sh
             opkg update
             opkg install /tmp/luci-app-mihomo-tuner_*.ipk
             ```
-            - **x86_64 软路由 / iStoreOS**：选择 `*_x86_64.ipk`
-            - **ARM64 路由器（R4S / R5S / Pi4 / MT798x 等）**：选择 `*_arm64.ipk`
-            - **ARMv7 路由器**：选择 `*_armv7.ipk`
-            - **仅使用 Mihomo 调优（不内置 cfst 二进制）**：选择 `*_all-nocfst.ipk`
 
-            ### 方式二：压缩包直装（兼容旧版 `cf_speedtest` 自动无损迁移）
+            #### 架构对照表（`.ipk` / `.apk` 通用）
+            - **x86_64 软路由 / iStoreOS**：选择 `*_x86_64.{ipk,apk}`
+            - **ARM64 路由器（R4S / R5S / Pi4 / MT798x 等）**：选择 `*_arm64.{ipk,apk}`
+            - **ARMv7 路由器**：选择 `*_armv7.{ipk,apk}`
+            - **仅使用 Mihomo 调优（不内置 cfst 二进制）**：选择 `*_all-nocfst.{ipk,apk}`
+
+            ### 方式三：压缩包直装（兼容旧版 `cf_speedtest` 自动无损迁移）
             ```sh
             tar -xzf luci-app-mihomo-tuner-*.tar.gz -C /tmp/mt && sh /tmp/mt/install.sh && rm -rf /tmp/mt
             ```

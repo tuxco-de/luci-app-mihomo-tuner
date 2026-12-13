@@ -335,7 +335,8 @@
             .then(renderOverview)
             .catch(function() {})
             .finally(function() {
-                var interval = document.hidden ? 8000 : (window.__cfState.running ? 1500 : 4000);
+                if (document.hidden) { statusTimer = null; return; }
+                var interval = window.__cfState.running ? 1500 : 8000;
                 statusTimer = setTimeout(pollStatus, interval);
             });
     }
@@ -349,7 +350,7 @@
         var btn = document.getElementById('cf_ov_btn_run');
         btn.disabled = true;
         btn.textContent = '⏳ 正在启动...';
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "run_now")%>', { method: 'POST' })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "run_now")%>')
             .then(function(r) { return r.json(); })
             .then(function() {
                 showToast('测速任务已启动，可在下方查看实时日志', 'info');
@@ -366,7 +367,7 @@
     window.cfOverviewStop = function() {
         var btn = document.getElementById('cf_ov_btn_stop');
         btn.disabled = true;
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "stop_now")%>', { method: 'POST' })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "stop_now")%>')
             .then(function() {
                 btn.disabled = false;
                 showToast('已中止当前测速任务', 'warn');
@@ -379,7 +380,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = '⏳ 扫描中...';
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "discover_nodes")%>', { method: 'POST' })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "discover_nodes")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -398,7 +399,7 @@
     window.cfOverviewApply = function() {
         var btn = document.getElementById('cf_ov_btn_apply');
         btn.disabled = true;
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "reload_dns")%>', { method: 'POST' })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "reload_dns")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -416,9 +417,7 @@
         var resEl = btn.parentNode.querySelector('.cf-node-dns-res');
         btn.disabled = true;
         btn.textContent = '⏳';
-        var fd = new FormData();
-        fd.append('domain', dom);
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "query_dns")%>', { method: 'POST', body: fd })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "query_dns")%>', { domain: dom })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -451,16 +450,16 @@
     };
 
     window.cfPinCandidate = function(btn) {
-        var fd = new FormData();
-        fd.append('family', btn.getAttribute('data-fam'));
-        fd.append('ip', btn.getAttribute('data-ip'));
-        fd.append('colo', btn.getAttribute('data-colo') || '');
-        fd.append('latency', btn.getAttribute('data-lat') || '');
-        fd.append('speed', btn.getAttribute('data-spd') || '');
         btn.disabled = true;
         btn.textContent = '切换中...';
 
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "pin_ip")%>', { method: 'POST', body: fd })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "pin_ip")%>', {
+            family: btn.getAttribute('data-fam'),
+            ip: btn.getAttribute('data-ip'),
+            colo: btn.getAttribute('data-colo') || '',
+            latency: btn.getAttribute('data-lat') || '',
+            speed: btn.getAttribute('data-spd') || ''
+        })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 showToast(res.message || '已切换节点', res.status === 'ok' ? 'ok' : 'err');

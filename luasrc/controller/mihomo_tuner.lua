@@ -7,6 +7,27 @@ local function shell_quote(s)
     return "'" .. tostring(s or ""):gsub("'", "'\\''") .. "'"
 end
 
+local function require_post()
+    local method = (luci.http.getenv("REQUEST_METHOD") or ""):upper()
+    if method ~= "POST" then
+        luci.http.status(405, "Method Not Allowed")
+        luci.http.prepare_content("application/json")
+        luci.http.write_json({ status = "error", message = "仅允许 POST 请求" })
+        return false
+    end
+    local expected = luci.dispatcher and luci.dispatcher.context and luci.dispatcher.context.authtoken
+    if type(expected) == "string" and expected ~= "" then
+        local got = luci.http.formvalue("token") or luci.http.getenv("HTTP_X_CSRF_TOKEN") or ""
+        if got ~= expected then
+            luci.http.status(403, "Forbidden")
+            luci.http.prepare_content("application/json")
+            luci.http.write_json({ status = "error", message = "安全校验失败（无效 CSRF Token），请刷新页面后重试" })
+            return false
+        end
+    end
+    return true
+end
+
 local function is_valid_ip(ip)
     if type(ip) ~= "string" or ip == "" then return false end
     return ip:match("^[0-9a-fA-F%.:]+$") ~= nil
@@ -129,6 +150,7 @@ function index()
 end
 
 function action_run_now()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local running = is_speedtest_running()
     if not running then
@@ -138,12 +160,14 @@ function action_run_now()
 end
 
 function action_stop_now()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh stop >/dev/null 2>&1")
     luci.http.write_json({ status = "stopped", running = false })
 end
 
 function action_discover_nodes()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     if is_speedtest_running() then
         luci.http.write_json({ status = "busy", message = "当前有测速任务正在运行，请稍后再试" })
@@ -161,6 +185,7 @@ function action_discover_nodes()
 end
 
 function action_pin_ip()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local family = luci.http.formvalue("family") or "v4"
     local ip = luci.http.formvalue("ip") or ""
@@ -196,6 +221,16 @@ function action_pin_ip()
 end
 
 function action_get_log()
+    local req_sig = luci.http.formvalue("sig") or ""
+    local st = nixio.fs.stat("/var/log/mihomo_tuner.log")
+    local cur_sig = st and (tostring(st.mtime or 0) .. ":" .. tostring(st.size or 0)) or "empty"
+    if req_sig ~= "" and req_sig == cur_sig then
+        luci.http.status(204, "No Content")
+        luci.http.header("X-MT-Log-Sig", cur_sig)
+        luci.http.prepare_content("text/plain; charset=utf-8")
+        return
+    end
+    luci.http.header("X-MT-Log-Sig", cur_sig)
     luci.http.prepare_content("text/plain; charset=utf-8")
     local f = io.open("/var/log/mihomo_tuner.log", "r")
     if f then
@@ -208,6 +243,7 @@ function action_get_log()
 end
 
 function action_clear_log()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local f = io.open("/var/log/mihomo_tuner.log", "w")
     if f then
@@ -248,6 +284,7 @@ function action_status()
 end
 
 function action_reload_dns()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local res = sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh apply >/dev/null 2>&1")
     luci.http.write_json({
@@ -257,6 +294,7 @@ function action_reload_dns()
 end
 
 function action_query_dns()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local domain = luci.http.formvalue("domain") or ""
     domain = domain:lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub("^https?://", ""):gsub("/.*$", ""):gsub(":%d+$", "")
@@ -313,6 +351,7 @@ function action_oc_status()
 end
 
 function action_oc_sync()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local res = sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_sync >/dev/null 2>&1")
     luci.http.write_json({
@@ -322,6 +361,7 @@ function action_oc_sync()
 end
 
 function action_oc_close_conns()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local p = io.popen("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_close_conns 2>/dev/null")
     local raw = p and p:read("*a") or ""
@@ -348,6 +388,7 @@ function action_oc_close_conns()
 end
 
 function action_oc_flush_smart()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local p = io.popen("/usr/bin/lua /usr/share/mihomo_tuner/mt_openclash.lua flush_smart 2>/dev/null")
     local raw = p and p:read("*a") or ""
@@ -367,6 +408,7 @@ function action_oc_flush_smart()
 end
 
 function action_oc_toggle_group()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local group = (luci.http.formvalue("group") or ""):gsub("[\r\n\t]", ""):gsub("^%s+", ""):gsub("%s+$", "")
     local disable_req = (luci.http.formvalue("disabled") == "1")
@@ -455,6 +497,7 @@ function action_oc_toggle_group()
 end
 
 function action_oc_restore_all_groups()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local u = require "luci.model.uci".cursor()
     u:delete("mihomo_tuner", "config", "disabled_groups")
@@ -480,6 +523,7 @@ function action_match_status()
 end
 
 function action_match_scan()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local reprobe = (luci.http.formvalue("reprobe") == "1") and " --reprobe-all" or ""
     local p = io.popen("/usr/bin/lua /usr/share/mihomo_tuner/mt_match_guard.lua scan" .. reprobe .. " 2>/dev/null")
@@ -494,6 +538,7 @@ function action_match_scan()
 end
 
 function action_match_action()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local kind = (luci.http.formvalue("kind") == "ip") and "ip" or "domain"
     local key = (luci.http.formvalue("key") or ""):gsub("[^%w%.:%-]", "")
@@ -518,6 +563,7 @@ function action_match_action()
 end
 
 function action_match_probe()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local kind = (luci.http.formvalue("kind") == "ip") and "ip" or "domain"
     local key = (luci.http.formvalue("key") or ""):gsub("[^%w%.:%-]", "")
@@ -541,6 +587,7 @@ function action_match_probe()
 end
 
 function action_match_clear()
+    if not require_post() then return end
     luci.http.prepare_content("application/json")
     local scope = (luci.http.formvalue("scope") == "all") and "all" or "non_proxy"
     local p = io.popen("/usr/bin/lua /usr/share/mihomo_tuner/mt_match_guard.lua clear " .. shell_quote(scope) .. " 2>/dev/null")
@@ -572,14 +619,17 @@ function action_csv_inspect()
 end
 
 function action_csv_maintain()
+    if not require_post() then return end
     run_csv_cmd("maintain --force")
 end
 
 function action_csv_reset()
+    if not require_post() then return end
     run_csv_cmd("reset")
 end
 
 function action_csv_clear_archives()
+    if not require_post() then return end
     run_csv_cmd("clear_archives")
 end
 
@@ -646,6 +696,7 @@ function action_model_inspect()
 end
 
 function action_model_install_url()
+    if not require_post() then return end
     local url = (luci.http.formvalue("url") or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if not url:match("^https?://[%w%._/:%?&#=%%+%-]+$") then
         luci.http.prepare_content("application/json")
@@ -656,6 +707,7 @@ function action_model_install_url()
 end
 
 function action_model_restore()
+    if not require_post() then return end
     local backup = (luci.http.formvalue("backup") or ""):gsub("[^%w%._%-]", "")
     if backup ~= "" then
         run_model_cmd("restore " .. shell_quote(backup))

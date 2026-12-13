@@ -2,14 +2,14 @@ local json = require "luci.jsonc"
 
 local function get_policy_groups()
     local groups = {}
-    local p = io.popen("/usr/bin/lua /usr/share/mihomo_tuner/mt_openclash.lua status 2>/dev/null")
+    local p = io.popen("/usr/bin/lua /usr/share/mihomo_tuner/mt_openclash.lua groups 2>/dev/null")
     if p then
         local raw = p:read("*a") or ""
         p:close()
         local data = json.parse(raw)
         if type(data) == "table" and type(data.all_groups) == "table" and #data.all_groups > 0 then
             for _, g in ipairs(data.all_groups) do
-                if g ~= "DIRECT" and g ~= "REJECT" then
+                if type(g) == "string" and g ~= "" and g ~= "DIRECT" and g ~= "REJECT" then
                     groups[#groups + 1] = g
                 end
             end
@@ -69,9 +69,7 @@ o.rmempty = false
 o.default = "0"
 
 function m.on_after_commit(self)
-    luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh cron >/dev/null 2>&1")
     luci.sys.call("/etc/init.d/mihomo_tuner reload >/dev/null 2>&1 &")
-    luci.sys.call("/usr/share/mihomo_tuner/mihomo_tuner.sh oc_sync >/dev/null 2>&1 &")
 end
 
 return m

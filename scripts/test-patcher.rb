@@ -183,9 +183,14 @@ Dir.mktmpdir do |dir|
   assert(!ds['rules'].any? { |r| r.include?('🌐 非中国') }, 'All rules targeting 🌐 非中国 must be skipped')
   assert(ds['rules'].include?('RULE-SET,cn,DIRECT'), 'Non-matching rules must remain intact')
 
-  # 5c. inspect_groups still lists shelved group with disabled=1 and rule_count=4
+  # 5c. inspect_groups & inspect_all still list shelved group with disabled=1 and rule_count=4
   ig_shelved = run_patcher(env2, 'inspect_groups', sub2_path, '1|🚀 节点选择|0')
   assert(ig_shelved.include?("🌐 非中国\tselect\t1\t4\t1\t0\t\t"), "inspect_groups shelved row mismatch: #{ig_shelved}")
+
+  ia_out = run_patcher(env2, 'inspect_all', sub2_path, '1|🚀 节点选择|0')
+  assert(ia_out.include?("S\t⚡ 自动选择\t"), "inspect_all missing smart group row: #{ia_out}")
+  assert(ia_out.include?("G\t🌐 非中国\tselect\t1\t4\t1\t0\t\t"), "inspect_all missing shelved group row: #{ia_out}")
+  assert(ia_out.include?("G\t🐟 漏网之鱼\tselect\t0\t0\t0\t1\tMATCH 兜底策略组\t"), "inspect_all missing protected group row: #{ia_out}")
 
   # 5d. Idempotent re-patch while still disabled keeps snapshot intact
   sh_out2 = run_patcher(env2, 'patch', sub2_path, '', '', '0', '', '', '1|🚀 节点选择|0', dis_file)
@@ -221,6 +226,26 @@ Dir.mktmpdir do |dir|
   assert(fresh_out.include?('disabled_groups=1 shelved_rules=4'), "Fresh YAML re-shelve failed: #{fresh_out}")
   df = YAML.load_file(sub2_path)
   assert(!df['proxy-groups'].any? { |g| g['name'] == '🌐 非中国' }, 'Fresh YAML should re-shelve 🌐 非中国')
+
+  # Test 6: YAML safe_load supports standard aliases while rejecting arbitrary Ruby object deserialization
+  alias_yaml = File.join(dir, 'alias.yaml')
+  File.write(alias_yaml, <<~YAML)
+    p: &base
+      type: select
+      proxies: ["DIRECT"]
+    proxy-groups:
+      - name: "AliasGroup"
+        <<: *base
+    rules:
+      - "MATCH,DIRECT"
+  YAML
+  alias_out = run_patcher(env2, 'inspect_groups', alias_yaml, '0||0')
+  assert(alias_out.include?("AliasGroup\tselect\t"), "YAML aliases should still be supported: #{alias_out}")
+
+  unsafe_yaml = File.join(dir, 'unsafe.yaml')
+  File.write(unsafe_yaml, "--- !ruby/object:Gem::Requirement\nrequirements: []\n")
+  _, _, unsafe_st = Open3.capture3(env2, 'ruby', PATCHER, 'discover', unsafe_yaml)
+  assert(!unsafe_st.success?, 'Unsafe arbitrary Ruby object tag in YAML must be rejected')
 
   puts 'ALL mt_openclash.rb UNIT TESTS PASSED!'
 end

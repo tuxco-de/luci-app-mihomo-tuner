@@ -143,7 +143,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳ 处理中...";
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "csv_maintain")%>', { method: "POST" })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "csv_maintain")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -164,7 +164,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳ 重置中...";
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "csv_reset")%>', { method: "POST" })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "csv_reset")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -183,7 +183,7 @@
     window.ceCsvClearArchives = function(btn) {
         if (!confirm("确定要删除 /etc/mihomo_tuner/smart_archives/ 下的全部历史归档压缩包吗？")) return;
         btn.disabled = true;
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "csv_clear_archives")%>', { method: "POST" })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "csv_clear_archives")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -263,9 +263,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳ 校验中...";
-        var fd = new FormData();
-        fd.append("url", url);
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "model_install_url")%>', { method: "POST", body: fd })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "model_install_url")%>', { url: url })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -291,9 +289,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳ 回滚中...";
-        var fd = new FormData();
-        fd.append("backup", bak);
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "model_restore")%>', { method: "POST", body: fd })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "model_restore")%>', { backup: bak })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;

@@ -7,6 +7,9 @@ CSV_FILE="${MT_SMART_CSV_FILE:-/etc/openclash/smart_weight_data.csv}"
 ARCHIVE_DIR="${MT_SMART_ARCHIVE_DIR:-/etc/mihomo_tuner/smart_archives}"
 LAST_RUN_FILE="${MT_SMART_CSV_STATE:-/etc/mihomo_tuner/csv_last_run.json}"
 LOCK_FILE="${MT_SMART_CSV_LOCK:-/var/run/mt_smart_csv.lock}"
+LOCK_DIR="${LOCK_FILE}.d"
+LOCK_HELD=0
+TMP_CLEANUP_LIST=""
 LOGFILE="${MT_LOGFILE:-/var/log/mihomo_tuner.log}"
 
 log() {
@@ -83,20 +86,40 @@ load_cfg() {
 }
 
 acquire_lock() {
-    if [ -f "$LOCK_FILE" ]; then
+    mkdir -p "$(dirname "$LOCK_DIR")" 2>/dev/null || true
+    if mkdir "$LOCK_DIR" 2>/dev/null; then
+        echo "$$" > "${LOCK_DIR}/pid"
+        LOCK_HELD=1
+        return 0
+    fi
+    if [ -f "${LOCK_DIR}/pid" ]; then
         local old_pid
-        old_pid=$(cat "$LOCK_FILE" 2>/dev/null)
-        if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
-            return 1
+        old_pid=$(cat "${LOCK_DIR}/pid" 2>/dev/null)
+        if [ -n "$old_pid" ] && ! kill -0 "$old_pid" 2>/dev/null; then
+            rm -rf "$LOCK_DIR" 2>/dev/null || true
+            if mkdir "$LOCK_DIR" 2>/dev/null; then
+                echo "$$" > "${LOCK_DIR}/pid"
+                LOCK_HELD=1
+                return 0
+            fi
         fi
     fi
-    mkdir -p "$(dirname "$LOCK_FILE")" 2>/dev/null || true
-    echo "$$" > "$LOCK_FILE"
-    return 0
+    return 1
 }
 
 release_lock() {
-    rm -f "$LOCK_FILE" 2>/dev/null || true
+    if [ "$LOCK_HELD" -eq 1 ]; then
+        LOCK_HELD=0
+        rm -rf "$LOCK_DIR" 2>/dev/null || true
+    fi
+}
+
+cleanup_on_exit() {
+    if [ -n "$TMP_CLEANUP_LIST" ]; then
+        # shellcheck disable=SC2086
+        rm -f $TMP_CLEANUP_LIST 2>/dev/null || true
+    fi
+    release_lock
 }
 
 prune_archives() {
@@ -130,28 +153,19 @@ list_archives_json() {
     printf ']'
 }
 
-# Streaming AWK inspection (single pass, immune to commas inside quoted asn_raw via NF-offset)
-cmd_inspect() {
-    load_cfg
-    local archives_json
-    archives_json=$(list_archives_json)
-    local last_run_json="null"
-    if [ -f "$LAST_RUN_FILE" ] && [ -s "$LAST_RUN_FILE" ]; then
-        last_run_json=$(cat "$LAST_RUN_FILE" 2>/dev/null || echo "null")
-    fi
-
-    if [ ! -f "$CSV_FILE" ]; then
-        printf '{"status":"ok","exists":false,"size_bytes":0,"size_mb":0,"total_rows":0,"dns_rows":0,"micro_rows":0,"dup_rows":0,"expired_rows":0,"clean_rows":0,"noise_pct":0,"oldest_ts":"","newest_ts":"","max_mb":%s,"max_rows":%s,"keep_days":%s,"groups":[],"archives":%s,"last_run":%s}\n' \
-            "$CSV_MAX_MB" "$CSV_MAX_ROWS" "$CSV_KEEP_DAYS" "$archives_json" "$last_run_json"
-        return 0
-    fi
-
-    local sz_bytes sz_mb cutoff
-    sz_bytes=$(file_size_bytes "$CSV_FILE")
-    sz_mb=$(awk -v b="$sz_bytes" 'BEGIN { printf "%.2f", b / (1024 * 1024) }')
-    cutoff=$(calc_cutoff_date "$CSV_KEEP_DAYS")
+# Unified single-pass streaming AWK engine for both inspect & maintain (O(1) RAM)
+run_csv_awk() {
+    local mode="$1"
+    local cutoff="$2"
+    local out_file="$3"
+    local sz_bytes="${4:-0}"
+    local sz_mb="${5:-0}"
+    local archives_json="${6:-[]}"
+    local last_run_json="${7:-null}"
 
     awk -F',' \
+        -v mode="$mode" \
+        -v out_file="$out_file" \
         -v f_dns="$CSV_FILTER_DNS" \
         -v f_micro="$CSV_FILTER_MICRO" \
         -v f_dedup="$CSV_DEDUP" \
@@ -176,7 +190,10 @@ cmd_inspect() {
         gsub(/\r/, "", s)
         return s
     }
-    NR == 1 { next }
+    NR == 1 {
+        if (mode == "maintain") print $0 > out_file
+        next
+    }
     NF < 38 { malformed++; next }
     {
         total++
@@ -193,11 +210,13 @@ cmd_inspect() {
         gsub(/\r/, "", ts)
         ts_date = substr(ts, 1, 10)
 
-        if (ts != "") {
-            if (oldest == "" || ts < oldest) oldest = ts
-            if (newest == "" || ts > newest) newest = ts
+        if (mode == "inspect") {
+            if (ts != "") {
+                if (oldest == "" || ts < oldest) oldest = ts
+                if (newest == "" || ts > newest) newest = ts
+            }
+            grp_total[grp]++
         }
-        grp_total[grp]++
 
         if (f_dns == 1 && (port == "53" || port == "853" || port == "5353" || port == "123" || is_doh_host(host))) {
             dns_rows++
@@ -221,21 +240,55 @@ cmd_inspect() {
             prev_dkey = dkey
         }
         clean_rows++
-        grp_clean[grp]++
+        if (mode == "inspect") {
+            grp_clean[grp]++
+        } else {
+            print $0 > out_file
+        }
     }
     END {
-        noise = total - clean_rows
-        noise_pct = (total > 0) ? (noise * 100.0 / total) : 0
-        printf "{\"status\":\"ok\",\"exists\":true,\"size_bytes\":%s,\"size_mb\":%s,\"total_rows\":%d,\"dns_rows\":%d,\"micro_rows\":%d,\"dup_rows\":%d,\"expired_rows\":%d,\"clean_rows\":%d,\"noise_pct\":%.1f,\"oldest_ts\":\"%s\",\"newest_ts\":\"%s\",\"max_mb\":%s,\"max_rows\":%s,\"keep_days\":%s,\"groups\":[", \
-            sz_bytes, sz_mb, total, dns_rows + 0, micro_rows + 0, dup_rows + 0, expired_rows + 0, clean_rows + 0, noise_pct, esc(oldest), esc(newest), max_mb, max_rows, keep_days
-        first = 1
-        for (g in grp_total) {
-            if (!first) printf ","
-            first = 0
-            printf "{\"name\":\"%s\",\"total\":%d,\"clean\":%d}", esc(g), grp_total[g] + 0, grp_clean[g] + 0
+        if (mode == "maintain") {
+            close(out_file)
+            printf "TOTAL=%d\nDNS=%d\nMICRO=%d\nDUP=%d\nEXPIRED=%d\nKEPT=%d\n", \
+                total + 0, dns_rows + 0, micro_rows + 0, dup_rows + 0, expired_rows + 0, clean_rows + 0
+        } else {
+            noise = total - clean_rows
+            noise_pct = (total > 0) ? (noise * 100.0 / total) : 0
+            printf "{\"status\":\"ok\",\"exists\":true,\"size_bytes\":%s,\"size_mb\":%s,\"total_rows\":%d,\"dns_rows\":%d,\"micro_rows\":%d,\"dup_rows\":%d,\"expired_rows\":%d,\"clean_rows\":%d,\"noise_pct\":%.1f,\"oldest_ts\":\"%s\",\"newest_ts\":\"%s\",\"max_mb\":%s,\"max_rows\":%s,\"keep_days\":%s,\"groups\":[", \
+                sz_bytes, sz_mb, total, dns_rows + 0, micro_rows + 0, dup_rows + 0, expired_rows + 0, clean_rows + 0, noise_pct, esc(oldest), esc(newest), max_mb, max_rows, keep_days
+            first = 1
+            for (g in grp_total) {
+                if (!first) printf ","
+                first = 0
+                printf "{\"name\":\"%s\",\"total\":%d,\"clean\":%d}", esc(g), grp_total[g] + 0, grp_clean[g] + 0
+            }
+            printf "],\"archives\":%s,\"last_run\":%s}\n", archives_json, last_run_json
         }
-        printf "],\"archives\":%s,\"last_run\":%s}\n", archives_json, last_run_json
     }' "$CSV_FILE"
+}
+
+# Streaming AWK inspection (single pass, immune to commas inside quoted asn_raw via NF-offset)
+cmd_inspect() {
+    load_cfg
+    local archives_json
+    archives_json=$(list_archives_json)
+    local last_run_json="null"
+    if [ -f "$LAST_RUN_FILE" ] && [ -s "$LAST_RUN_FILE" ]; then
+        last_run_json=$(cat "$LAST_RUN_FILE" 2>/dev/null || echo "null")
+    fi
+
+    if [ ! -f "$CSV_FILE" ]; then
+        printf '{"status":"ok","exists":false,"size_bytes":0,"size_mb":0,"total_rows":0,"dns_rows":0,"micro_rows":0,"dup_rows":0,"expired_rows":0,"clean_rows":0,"noise_pct":0,"oldest_ts":"","newest_ts":"","max_mb":%s,"max_rows":%s,"keep_days":%s,"groups":[],"archives":%s,"last_run":%s}\n' \
+            "$CSV_MAX_MB" "$CSV_MAX_ROWS" "$CSV_KEEP_DAYS" "$archives_json" "$last_run_json"
+        return 0
+    fi
+
+    local sz_bytes sz_mb cutoff
+    sz_bytes=$(file_size_bytes "$CSV_FILE")
+    sz_mb=$(awk -v b="$sz_bytes" 'BEGIN { printf "%.2f", b / (1024 * 1024) }')
+    cutoff=$(calc_cutoff_date "$CSV_KEEP_DAYS")
+
+    run_csv_awk "inspect" "$cutoff" "" "$sz_bytes" "$sz_mb" "$archives_json" "$last_run_json"
 }
 
 cmd_maintain() {
@@ -261,81 +314,28 @@ cmd_maintain() {
         printf '{"status":"busy","message":"已有数据治理任务在运行"}\n'
         return 0
     fi
+    trap 'cleanup_on_exit' EXIT INT TERM
 
     local before_bytes before_mb cutoff
     before_bytes=$(file_size_bytes "$CSV_FILE")
     before_mb=$(awk -v b="$before_bytes" 'BEGIN { printf "%.2f", b / (1024 * 1024) }')
     cutoff=$(calc_cutoff_date "$CSV_KEEP_DAYS")
 
-    local csv_dir tmp_clean tmp_final stats_file
+    local csv_dir tmp_clean tmp_final stats_file tmp_free_kb need_kb
     csv_dir=$(dirname "$CSV_FILE")
-    tmp_clean="${csv_dir}/.smart_weight_clean.$$"
+    tmp_free_kb=$(df -Pk /tmp 2>/dev/null | awk 'NR==2 {print $4}')
+    need_kb=$(( (before_bytes / 1024) * 2 + 4096 ))
+    if [ -n "$tmp_free_kb" ] && [ "$tmp_free_kb" -ge "$need_kb" ] 2>/dev/null; then
+        tmp_clean="/tmp/.mt_smart_weight_clean.$$"
+    else
+        tmp_clean="${csv_dir}/.smart_weight_clean.$$"
+    fi
     tmp_final="${csv_dir}/.smart_weight_final.$$"
     stats_file="/tmp/.mt_csv_stats.$$"
+    TMP_CLEANUP_LIST="$tmp_clean $tmp_final $stats_file"
 
     # Single-pass streaming denoise & retention filter
-    awk -F',' \
-        -v f_dns="$CSV_FILTER_DNS" \
-        -v f_micro="$CSV_FILTER_MICRO" \
-        -v f_dedup="$CSV_DEDUP" \
-        -v cutoff="$cutoff" \
-        -v out_file="$tmp_clean" '
-    function is_doh_host(h) {
-        lh = tolower(h)
-        return (lh == "dns.google" || lh == "cloudflare-dns.com" || lh == "mozilla.cloudflare-dns.com" ||
-                lh == "dns.quad9.net" || lh == "dns.alidns.com" || lh == "dns.pub" ||
-                lh == "public.dns.iij.jp" || lh == "dns.nextdns.io" ||
-                index(lh, "doh.") == 1 || index(lh, "dns.adguard") == 1)
-    }
-    NR == 1 {
-        print $0 > out_file
-        next
-    }
-    NF < 38 { malformed++; next }
-    {
-        total++
-        ul = $5 + 0
-        dl = $9 + 0
-        dl_rate = $11 + 0
-        dur = $13 + 0
-        loss = $18 + 0
-        grp = $31
-        node = $32
-        host = $(NF - 6)
-        port = $(NF - 4)
-        ts = $NF
-        gsub(/\r/, "", ts)
-        ts_date = substr(ts, 1, 10)
-
-        if (f_dns == 1 && (port == "53" || port == "853" || port == "5353" || port == "123" || is_doh_host(host))) {
-            dns_rows++
-            next
-        }
-        if (cutoff != "" && ts_date != "" && ts_date < cutoff) {
-            expired_rows++
-            next
-        }
-        if (f_micro == 1 && dl <= 0 && dl_rate <= 0 && ul < 0.01 && dur < 0.01 && loss <= 0) {
-            micro_rows++
-            next
-        }
-        if (f_dedup == 1) {
-            ts_sec = substr(ts, 1, 19)
-            dkey = grp "|" node "|" host "|" port "|" ts_sec
-            if (dkey == prev_dkey) {
-                dup_rows++
-                next
-            }
-            prev_dkey = dkey
-        }
-        kept++
-        print $0 > out_file
-    }
-    END {
-        close(out_file)
-        printf "TOTAL=%d\nDNS=%d\nMICRO=%d\nDUP=%d\nEXPIRED=%d\nKEPT=%d\n", \
-            total + 0, dns_rows + 0, micro_rows + 0, dup_rows + 0, expired_rows + 0, kept + 0
-    }' "$CSV_FILE" > "$stats_file"
+    run_csv_awk "maintain" "$cutoff" "$tmp_clean" > "$stats_file"
 
     if [ ! -s "$tmp_clean" ]; then
         rm -f "$tmp_clean" "$tmp_final" "$stats_file"
@@ -379,7 +379,7 @@ cmd_maintain() {
         final_rows="$CSV_MAX_ROWS"
         rm -f "$tmp_clean"
     else
-        mv -f "$tmp_clean" "$tmp_final"
+        cp -f "$tmp_clean" "$tmp_final" && rm -f "$tmp_clean"
     fi
 
     chmod 644 "$tmp_final" 2>/dev/null || true
@@ -416,6 +416,7 @@ cmd_reset() {
         printf '{"status":"busy","message":"已有数据治理任务在运行"}\n'
         return 0
     fi
+    trap 'cleanup_on_exit' EXIT INT TERM
 
     local before_bytes before_mb archived_file=""
     before_bytes=$(file_size_bytes "$CSV_FILE")
@@ -441,6 +442,7 @@ cmd_reset() {
     local csv_dir tmp_hdr
     csv_dir=$(dirname "$CSV_FILE")
     tmp_hdr="${csv_dir}/.smart_weight_hdr.$$"
+    TMP_CLEANUP_LIST="$tmp_hdr"
     head -n 1 "$CSV_FILE" > "$tmp_hdr"
     chmod 644 "$tmp_hdr" 2>/dev/null || true
     mv -f "$tmp_hdr" "$CSV_FILE"

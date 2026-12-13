@@ -249,10 +249,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳ 双链路探测中...";
-        var fd = new FormData();
-        fd.append("reprobe", reprobeAll ? "1" : "0");
-
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_scan")%>', { method: "POST", body: fd })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_scan")%>', { reprobe: reprobeAll ? "1" : "0" })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -275,12 +272,7 @@
     window.mgAct = function(btn, act) {
         var key = btn.getAttribute("data-k");
         btn.disabled = true;
-        var fd = new FormData();
-        fd.append("kind", curTab);
-        fd.append("key", key);
-        fd.append("act", act);
-
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_action")%>', { method: "POST", body: fd })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_action")%>', { kind: curTab, key: key, act: act })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 showToast(res.message || "已更新", res.status === "ok" ? "ok" : "err");
@@ -297,11 +289,7 @@
         var orig = btn.textContent;
         btn.disabled = true;
         btn.textContent = "⏳";
-        var fd = new FormData();
-        fd.append("kind", curTab);
-        fd.append("key", key);
-
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_probe")%>', { method: "POST", body: fd })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_probe")%>', { kind: curTab, key: key })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
@@ -319,9 +307,7 @@
     window.mgClear = function(btn, scope) {
         if (!confirm("确定要清理所有非动态代理记录吗？（已进入动态代理规则集的条目将被安全保留）")) return;
         btn.disabled = true;
-        var fd = new FormData();
-        fd.append("scope", scope);
-        fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_clear")%>', { method: "POST", body: fd })
+        window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_clear")%>', { scope: scope })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
