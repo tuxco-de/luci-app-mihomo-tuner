@@ -101,8 +101,12 @@ if [ -z "$APK_BIN" ] && command -v apk >/dev/null 2>&1; then
 fi
 
 APK_HAS_MKPKG=0
-if [ -n "$APK_BIN" ] && [ -x "$APK_BIN" ] && "$APK_BIN" mkpkg --help >/dev/null 2>&1; then
-    APK_HAS_MKPKG=1
+if [ -n "$APK_BIN" ] && [ -x "$APK_BIN" ]; then
+    if "$APK_BIN" --version 2>&1 | grep -Eq 'apk-tools 3\.'; then
+        APK_HAS_MKPKG=1
+    elif "$APK_BIN" mkpkg --help >/dev/null 2>&1; then
+        APK_HAS_MKPKG=1
+    fi
 fi
 
 case "$PKG_FORMAT" in
@@ -268,11 +272,7 @@ fi
 # 4. Assemble OpenWrt .apk (APK v3 format: OpenWrt 25.12+ / Snapshot)
 if [ "$BUILD_APK" -eq 1 ]; then
     APK_FILE="${OUT_DIR}/${PKG_NAME}_${APK_VERSION}_${ARCH_LABEL}.apk"
-    APK_GLOBAL_OPTS=()
-    if "$APK_BIN" --help 2>&1 | grep -q -- '--compression'; then
-        APK_GLOBAL_OPTS+=(--compression deflate)
-    fi
-    APK_CMD=("$APK_BIN" "${APK_GLOBAL_OPTS[@]}" mkpkg
+    APK_CMD=("$APK_BIN" --compression deflate mkpkg
         --info "name:${PKG_NAME}"
         --info "version:${APK_VERSION}"
         --info "description:OpenWrt/iStoreOS Mihomo (Meta Smart) tuning suite (${CFST_DESC})"

@@ -141,7 +141,7 @@ jobs:
           mkdir -p "$HOME/.cache/apk-tools"
           APK_BIN="$HOME/.cache/apk-tools/apk"
 
-          if [ -x "$APK_BIN" ] && "$APK_BIN" mkpkg --help >/dev/null 2>&1; then
+          if [ -x "$APK_BIN" ] && "$APK_BIN" --version 2>&1 | grep -Eq 'apk-tools 3\.'; then
             echo "Restored cached apk-tools v3: $("$APK_BIN" --version)"
             exit 0
           fi
@@ -150,7 +150,7 @@ jobs:
             sh -c "apk add --no-cache apk-tools-static && install -m 0755 /sbin/apk.static /out/apk"
 
           "$APK_BIN" --version
-          "$APK_BIN" mkpkg --help >/dev/null
+          "$APK_BIN" --version 2>&1 | grep -Eq 'apk-tools 3\.'
 
       - name: Cache multi-arch cfst binaries
         uses: actions/cache@v4
