@@ -31,7 +31,7 @@ concurrency:
 
 env:
   DEFAULT_CFST_VERSION: v2.3.5
-  APK_TOOLS_VERSION: v3.0.0
+  ALPINE_APK_IMAGE: alpine:3.23
 
 jobs:
   lint-and-test:
@@ -127,41 +127,27 @@ jobs:
           [ -z "$cfst_ver" ] && cfst_ver="${DEFAULT_CFST_VERSION}"
           echo "cfst_version=${cfst_ver}" >> "$GITHUB_OUTPUT"
 
-      - name: Cache apk-tools v3 host binary
+      - name: Cache apk-tools v3 static binary
         id: apk-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/apk-tools
-          key: apk-tools-${{ env.APK_TOOLS_VERSION }}-${{ runner.os }}-${{ runner.arch }}-v1
+          key: apk-tools-${{ env.ALPINE_APK_IMAGE }}-${{ runner.os }}-${{ runner.arch }}-v1
 
-      - name: Install fakeroot & build apk-tools v3 (on cache miss)
+      - name: Install fakeroot & prepare apk-tools v3 static binary
         run: |
           sudo apt-get update -qq
+          sudo apt-get install -y -qq fakeroot
+          mkdir -p "$HOME/.cache/apk-tools"
           APK_BIN="$HOME/.cache/apk-tools/apk"
+
           if [ -x "$APK_BIN" ] && "$APK_BIN" mkpkg --help >/dev/null 2>&1; then
-            sudo apt-get install -y -qq fakeroot
             echo "Restored cached apk-tools v3: $("$APK_BIN" --version)"
             exit 0
           fi
 
-          sudo apt-get install -y -qq fakeroot meson ninja-build pkg-config libssl-dev zlib1g-dev
-          rm -rf /tmp/apk-tools
-          git clone --depth 1 --branch "${APK_TOOLS_VERSION}" https://gitlab.alpinelinux.org/alpine/apk-tools.git /tmp/apk-tools
-
-          opts=(-Ddefault_library=static)
-          grep -q "'docs'" /tmp/apk-tools/meson_options.txt && opts+=(-Ddocs=disabled)
-          grep -q "'lua'" /tmp/apk-tools/meson_options.txt && opts+=(-Dlua=disabled)
-          grep -q "'help'" /tmp/apk-tools/meson_options.txt && opts+=(-Dhelp=disabled)
-          grep -q "'zstd'" /tmp/apk-tools/meson_options.txt && opts+=(-Dzstd=disabled)
-          grep -q "'tests'" /tmp/apk-tools/meson_options.txt && opts+=(-Dtests=disabled)
-          grep -q "'url_backend'" /tmp/apk-tools/meson_options.txt && opts+=(-Durl_backend=wget)
-
-          meson setup /tmp/apk-tools/build /tmp/apk-tools "${opts[@]}"
-          ninja -C /tmp/apk-tools/build src/apk
-
-          mkdir -p "$HOME/.cache/apk-tools"
-          install -m 0755 /tmp/apk-tools/build/src/apk "$APK_BIN"
-          rm -rf /tmp/apk-tools
+          docker run --rm -v "$HOME/.cache/apk-tools:/out" "${ALPINE_APK_IMAGE}" \
+            sh -c "apk add --no-cache apk-tools-static && install -m 0755 /sbin/apk.static /out/apk"
 
           "$APK_BIN" --version
           "$APK_BIN" mkpkg --help >/dev/null
