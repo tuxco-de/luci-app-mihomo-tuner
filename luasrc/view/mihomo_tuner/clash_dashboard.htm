@@ -12,20 +12,20 @@
         </div>
         <div class="mt-actions">
             <button type="button" class="mt-btn mt-btn-primary" onclick="ceSyncNow(this)">
-                🔄 同步并热重载 Mihomo
+                <i data-mt-icon="refresh"></i> 同步并热重载 Mihomo
             </button>
             <button type="button" class="mt-btn mt-btn-ghost" onclick="ceFlushSmart(this)">
-                🧹 刷新 Smart 权重缓存
+                <i data-mt-icon="sparkles"></i> 刷新 Smart 权重缓存
             </button>
             <button type="button" class="mt-btn mt-btn-ghost" onclick="ceCloseConns(this)">
-                ✂️ 断开受影响旧连接
+                <i data-mt-icon="scissors"></i> 断开受影响旧连接
             </button>
         </div>
     </div>
 
     <div class="mt-subblock" style="border-top:none;padding-top:0;margin-top:14px;">
         <div class="mt-subblock-head">
-            <span class="mt-section-title">🧠 Mihomo Smart 策略组实时状态</span>
+            <span class="mt-section-title"><i data-mt-icon="cpu"></i> Mihomo Smart 策略组实时状态</span>
             <span id="ce_cf_proxies_inline" class="mt-section-sub"></span>
         </div>
         <div id="ce_smart_grid" class="mt-grid" style="margin-top:0;">
@@ -38,6 +38,7 @@
 (function() {
     var esc = window.mtEsc;
     var showToast = window.mtToast;
+    var ico = window.mtIcon;
 
     function renderDash(oc) {
         var corePill = document.getElementById("ce_core_pill");
@@ -55,7 +56,9 @@
 
         if (!oc || !oc.running) {
             corePill.className = "mt-pill mt-pill-warn";
-            corePill.textContent = oc && oc.installed ? "⚠️ Mihomo 未运行" : "❌ 未检测到 Mihomo";
+            corePill.innerHTML = oc && oc.installed
+                ? (ico("alert") + " Mihomo 未运行")
+                : (ico("x-circle") + " 未检测到 Mihomo");
             lgbmPill.style.display = "none";
             connPill.style.display = "none";
             rulePill.style.display = "none";
@@ -65,24 +68,24 @@
         }
 
         corePill.className = "mt-pill mt-pill-ok";
-        corePill.textContent = "🟢 Mihomo " + (oc.version || "Meta") + (oc.en_mode ? (" · " + oc.en_mode) : "");
+        corePill.innerHTML = '<span class="mt-dot" style="background:var(--mt-success);"></span> Mihomo ' + esc(oc.version || "Meta") + (oc.en_mode ? (" · " + esc(oc.en_mode)) : "");
 
         if (oc.lgbm_model && oc.lgbm_model.exists) {
             lgbmPill.style.display = "inline-flex";
-            lgbmPill.textContent = "🤖 LightGBM " + oc.lgbm_model.size + (oc.lgbm_model.weight_csv_size ? (" · 数据集 " + oc.lgbm_model.weight_csv_size) : "");
+            lgbmPill.innerHTML = ico("bot") + " LightGBM " + esc(oc.lgbm_model.size) + (oc.lgbm_model.weight_csv_size ? (" · 数据集 " + esc(oc.lgbm_model.weight_csv_size)) : "");
         } else {
             lgbmPill.style.display = "none";
         }
 
         connPill.style.display = "inline-flex";
-        connPill.textContent = "活跃连接: " + (oc.total_connections || 0);
+        connPill.innerHTML = ico("activity") + " 活跃连接: " + (oc.total_connections || 0);
 
         rulePill.style.display = "inline-flex";
         if (oc.match_proxy_active) {
             var hitObj = oc.rule_hits && oc.rule_hits["mt_match_proxy"];
             var hitTxt = hitObj ? (" · 命中 " + (hitObj.hit_count || 0) + " 次") : "";
             rulePill.className = "mt-pill mt-pill-info";
-            rulePill.textContent = "漏网动态代理规则: " + (oc.match_proxy_count || 0) + " 条" + hitTxt;
+            rulePill.innerHTML = ico("shield") + " 漏网动态代理规则: " + (oc.match_proxy_count || 0) + " 条" + hitTxt;
         } else {
             rulePill.className = "mt-pill mt-pill-muted";
             rulePill.textContent = "漏网动态规则未挂载";
@@ -90,7 +93,7 @@
 
         if (oc.disabled_groups_count && oc.disabled_groups_count > 0) {
             shelvedPill.style.display = "inline-flex";
-            shelvedPill.textContent = "⏸️ 已停用 " + oc.disabled_groups_count + " 个策略组 (跳过 " + (oc.shelved_rules_count || 0) + " 条规则)";
+            shelvedPill.innerHTML = ico("pause") + " 已停用 " + oc.disabled_groups_count + " 个策略组 (跳过 " + (oc.shelved_rules_count || 0) + " 条规则)";
         } else {
             shelvedPill.style.display = "none";
         }
@@ -146,58 +149,58 @@
     window.mtReloadDashStatus = loadStatus;
 
     window.ceSyncNow = function(btn) {
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳ 同步重载中...";
+        btn.innerHTML = ico("loader", "mt-ico-spin") + " 同步重载中...";
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_sync")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || "同步完成", res.status === "ok" ? "ok" : "err");
                 loadStatus();
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("同步失败", "err");
             });
     };
 
     window.ceFlushSmart = function(btn) {
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳ 刷新中...";
+        btn.innerHTML = ico("loader", "mt-ico-spin") + " 刷新中...";
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_flush_smart")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || "已刷新缓存", res.status === "ok" ? "ok" : "err");
                 loadStatus();
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("请求失败", "err");
             });
     };
 
     window.ceCloseConns = function(btn) {
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳ 清理中...";
+        btn.innerHTML = ico("loader", "mt-ico-spin") + " 清理中...";
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_close_conns")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || "操作完成", res.status === "ok" ? "ok" : "err");
                 loadStatus();
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("请求失败", "err");
             });
     };

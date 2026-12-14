@@ -7,8 +7,8 @@
         <div class="mt-workbench-card">
             <div>
                 <div class="mt-subblock-head" style="margin-bottom:6px;">
-                    <span class="mt-section-title">📊 权重数据集（<code>smart_weight_data.csv</code>）</span>
-                    <button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" onclick="ceCsvInspect(this, true)">🔍 诊断</button>
+                    <span class="mt-section-title"><i data-mt-icon="chart"></i> 权重数据集（<code>smart_weight_data.csv</code>）</span>
+                    <button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" onclick="ceCsvInspect(this, true)"><i data-mt-icon="search"></i> 诊断</button>
                 </div>
                 <div id="ce_csv_meta" class="mt-section-sub">正在扫描数据质量...</div>
                 <div class="mt-progress">
@@ -19,16 +19,16 @@
 
             <div class="mt-actions" style="padding-top:8px;border-top:1px solid var(--mt-border);">
                 <button type="button" class="mt-btn mt-btn-primary mt-btn-sm" onclick="ceCsvMaintain(this)">
-                    🧹 去噪并轮转
+                    <i data-mt-icon="sparkles"></i> 去噪并轮转
                 </button>
                 <button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" onclick="ceCsvExport()">
-                    📥 导出样本
+                    <i data-mt-icon="download"></i> 导出样本
                 </button>
                 <button type="button" class="mt-btn mt-btn-danger mt-btn-sm" onclick="ceCsvReset(this)">
-                    🔄 归档并重置
+                    <i data-mt-icon="refresh"></i> 归档并重置
                 </button>
                 <button type="button" id="ce_csv_clear_arch_btn" class="mt-btn mt-btn-ghost mt-btn-sm" style="display:none;" onclick="ceCsvClearArchives(this)">
-                    🗑️ 清空归档
+                    <i data-mt-icon="trash"></i> 清空归档
                 </button>
             </div>
         </div>
@@ -37,11 +37,11 @@
         <div class="mt-workbench-card">
             <div>
                 <div class="mt-subblock-head" style="margin-bottom:6px;">
-                    <span class="mt-section-title">🤖 LightGBM 模型（<code>Model.bin</code>）</span>
+                    <span class="mt-section-title"><i data-mt-icon="bot"></i> LightGBM 模型（<code>Model.bin</code>）</span>
                     <div class="mt-actions">
                         <select id="ce_model_backup_sel" class="mt-select" style="display:none;padding:3px 8px !important;font-size:0.8rem !important;max-width:165px;"></select>
                         <button type="button" id="ce_model_restore_btn" class="mt-btn mt-btn-ghost mt-btn-sm" style="display:none;" onclick="ceModelRestore(this)">
-                            ⏪ 回滚
+                            <i data-mt-icon="rotate-ccw"></i> 回滚
                         </button>
                     </div>
                 </div>
@@ -52,7 +52,7 @@
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:8px;border-top:1px solid var(--mt-border);">
                 <input type="text" id="ce_model_url_input" class="mt-input" placeholder="粘贴自训练 Model.bin 下载地址 (https://...)" style="flex:1;min-width:180px;" />
                 <button type="button" class="mt-btn mt-btn-primary mt-btn-sm" onclick="ceModelInstallUrl(this)">
-                    ⬇️ 校验热部署
+                    <i data-mt-icon="download"></i> 校验热部署
                 </button>
             </div>
         </div>
@@ -63,6 +63,7 @@
 (function() {
     var esc = window.mtEsc;
     var showToast = window.mtToast;
+    var ico = window.mtIcon;
 
     function refreshParentDash() {
         if (window.mtReloadDashStatus) window.mtReloadDashStatus();
@@ -83,13 +84,13 @@
         var archs = d.archives || [];
         if (clearBtn) {
             clearBtn.style.display = archs.length > 0 ? "inline-flex" : "none";
-            clearBtn.textContent = "🗑️ 清空归档 (" + archs.length + ")";
+            clearBtn.innerHTML = ico("trash") + " 清空归档 (" + archs.length + ")";
         }
 
         if (!d.exists) {
             metaEl.textContent = "尚未生成 smart_weight_data.csv（开启 collectdata 后自动创建）";
             barEl.style.width = "0%";
-            statsEl.innerHTML = archs.length > 0 ? ('<span class="mt-tag mt-tag-info">📦 历史归档: ' + archs.length + ' 份</span>') : '';
+            statsEl.innerHTML = archs.length > 0 ? ('<span class="mt-tag mt-tag-info">' + ico("package") + ' 历史归档: ' + archs.length + ' 份</span>') : '';
             return;
         }
 
@@ -104,7 +105,7 @@
         metaEl.textContent = szMb.toFixed(2) + " MB / 100 MB · 共 " + (d.total_rows || 0) + " 行" + rangeTxt;
 
         var chips = [];
-        chips.push('<span class="mt-tag mt-tag-ok">✅ 有效样本: ' + (d.clean_rows || 0) + '</span>');
+        chips.push('<span class="mt-tag mt-tag-ok">' + ico("check") + ' 有效样本: ' + (d.clean_rows || 0) + '</span>');
         if (d.noise_pct != null) {
             var nCls = (Number(d.noise_pct) >= 60) ? "mt-tag-warn" : "";
             chips.push('<span class="mt-tag ' + nCls + '">噪声: ' + Number(d.noise_pct).toFixed(1) + '%</span>');
@@ -115,7 +116,7 @@
         if (d.expired_rows > 0) chips.push('<span class="mt-tag">超期: ' + d.expired_rows + '</span>');
         if (archs.length > 0) {
             var aTxt = archs.map(function(a) { return a.name + " (" + a.size_kb + " KB)"; }).join(", ");
-            chips.push('<span class="mt-tag mt-tag-info" title="' + esc(aTxt) + '">📦 归档: ' + archs.length + ' 份</span>');
+            chips.push('<span class="mt-tag mt-tag-info" title="' + esc(aTxt) + '">' + ico("package") + ' 归档: ' + archs.length + ' 份</span>');
         }
         if (d.last_run && d.last_run.time) {
             chips.push('<span class="mt-section-sub">上次: ' + esc(d.last_run.time) + ' (' + d.last_run.before_mb + '→' + d.last_run.after_mb + ' MB)</span>');
@@ -124,58 +125,58 @@
     }
 
     window.ceCsvInspect = function(btn, notify) {
-        var orig = btn ? btn.textContent : "";
-        if (btn) { btn.disabled = true; btn.textContent = "⏳"; }
+        var orig = btn ? btn.innerHTML : "";
+        if (btn) { btn.disabled = true; btn.innerHTML = ico("loader", "mt-ico-spin"); }
         fetch('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "csv_inspect")%>?t=' + Date.now())
             .then(function(r) { return r.json(); })
             .then(function(res) {
-                if (btn) { btn.disabled = false; btn.textContent = orig; }
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
                 renderCsvInfo(res);
                 if (notify) showToast("CSV 噪声诊断完成", "ok");
             })
             .catch(function() {
-                if (btn) { btn.disabled = false; btn.textContent = orig; }
+                if (btn) { btn.disabled = false; btn.innerHTML = orig; }
                 if (notify) showToast("CSV 诊断失败", "err");
             });
     };
 
     window.ceCsvMaintain = function(btn) {
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳ 处理中...";
+        btn.innerHTML = ico("loader", "mt-ico-spin") + " 处理中...";
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "csv_maintain")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || "去噪轮转完成", res.status === "ok" ? "ok" : "warn");
                 refreshParentDash();
                 ceCsvInspect(null, false);
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("去噪轮转请求失败", "err");
             });
     };
 
     window.ceCsvReset = function(btn) {
         if (!confirm("确定要归档当前 smart_weight_data.csv 并将其重置为空表头，让 Mihomo 重新采集干净数据吗？")) return;
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳ 重置中...";
+        btn.innerHTML = ico("loader", "mt-ico-spin") + " 重置中...";
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "csv_reset")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || "已重置采集", res.status === "ok" ? "ok" : "err");
                 refreshParentDash();
                 ceCsvInspect(null, false);
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("重置失败", "err");
             });
     };
@@ -242,7 +243,7 @@
         if (m.r2) chips.push('<span class="mt-tag mt-tag-ok">R²: ' + esc(m.r2) + '</span>');
         if (m.rmse) chips.push('<span class="mt-tag">RMSE: ' + esc(m.rmse) + '</span>');
         if (m.data_shape) chips.push('<span class="mt-tag">样本: ' + esc(m.data_shape) + '</span>');
-        chips.push('<span class="mt-tag ' + (m.has_transforms ? 'mt-tag-ok' : 'mt-tag-warn') + '">' + (m.has_transforms ? '✅ Transforms 完整' : '⚠️ 缺少 Transforms') + '</span>');
+        chips.push('<span class="mt-tag ' + (m.has_transforms ? 'mt-tag-ok' : 'mt-tag-warn') + '">' + (m.has_transforms ? (ico("check") + ' Transforms 完整') : (ico("alert") + ' 缺少 Transforms')) + '</span>');
         tagsEl.innerHTML = chips.join("");
     }
 
@@ -260,14 +261,14 @@
             showToast("请输入有效的 http:// 或 https:// Model.bin 下载地址", "warn");
             return;
         }
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳ 校验中...";
+        btn.innerHTML = ico("loader", "mt-ico-spin") + " 校验中...";
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "model_install_url")%>', { url: url })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || "部署完成", res.status === "ok" ? "ok" : "err");
                 if (res.status === "ok") {
                     if (inp) inp.value = "";
@@ -277,7 +278,7 @@
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("模型部署请求失败", "err");
             });
     };
@@ -286,21 +287,21 @@
         var sel = document.getElementById("ce_model_backup_sel");
         var bak = sel ? sel.value : "";
         if (!confirm("确定要回滚 Model.bin 至 " + (bak || "上一备份") + " 并刷新 Mihomo 模型缓存吗？")) return;
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳ 回滚中...";
+        btn.innerHTML = ico("loader", "mt-ico-spin") + " 回滚中...";
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "model_restore")%>', { backup: bak })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || "已回滚", res.status === "ok" ? "ok" : "err");
                 loadModelInfo();
                 refreshParentDash();
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("回滚失败", "err");
             });
     };

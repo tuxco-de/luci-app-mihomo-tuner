@@ -11,16 +11,16 @@
         </div>
         <div class="mt-actions">
             <button type="button" class="mt-btn mt-btn-primary" onclick="mgScanNow(this, false)">
-                🔍 立即采集并双链路探测
+                <i data-mt-icon="search"></i> 立即采集并双链路探测
             </button>
             <button type="button" class="mt-btn mt-btn-ghost" onclick="mgScanNow(this, true)">
-                🔁 复测全部
+                <i data-mt-icon="refresh"></i> 复测全部
             </button>
             <button type="button" class="mt-btn mt-btn-ghost" onclick="mgRefresh(true)">
-                🔄 刷新
+                <i data-mt-icon="rotate-ccw"></i> 刷新
             </button>
             <button type="button" class="mt-btn mt-btn-danger" onclick="mgClear(this, 'non_proxy')">
-                🧹 清理非代理记录
+                <i data-mt-icon="sparkles"></i> 清理非代理记录
             </button>
         </div>
     </div>
@@ -46,19 +46,19 @@
 
     <div class="mt-toolbar">
         <div class="mt-actions">
-            <button type="button" id="mg_tab_domain" class="mt-btn mt-btn-primary" onclick="mgSwitchTab('domain')">🌐 漏网域名</button>
-            <button type="button" id="mg_tab_ip" class="mt-btn mt-btn-ghost" onclick="mgSwitchTab('ip')">📡 漏网纯 IP</button>
+            <button type="button" id="mg_tab_domain" class="mt-btn mt-btn-primary" onclick="mgSwitchTab('domain')"><i data-mt-icon="globe"></i> 漏网域名</button>
+            <button type="button" id="mg_tab_ip" class="mt-btn mt-btn-ghost" onclick="mgSwitchTab('ip')"><i data-mt-icon="radar"></i> 漏网纯 IP</button>
         </div>
         <div class="mt-actions">
             <select id="mg_status_filter" class="mt-select" onchange="mgRenderTable()">
                 <option value="all">全部状态</option>
-                <option value="proxy_only">🛡️ 仅需代理（已入动态规则）</option>
-                <option value="direct_ok">🟢 非代理直连可达</option>
-                <option value="pending">⏳ 待探测</option>
-                <option value="unreachable">⚪ 双链路不可达</option>
-                <option value="ignored">🙈 已忽略</option>
+                <option value="proxy_only">仅需代理（已入动态规则）</option>
+                <option value="direct_ok">非代理直连可达</option>
+                <option value="pending">待探测</option>
+                <option value="unreachable">双链路不可达</option>
+                <option value="ignored">已忽略</option>
             </select>
-            <input type="text" id="mg_search" class="mt-input" placeholder="🔎 搜索域名 / IP..." oninput="mgRenderTable()" />
+            <input type="text" id="mg_search" class="mt-input" placeholder="搜索域名 / IP..." oninput="mgRenderTable()" />
         </div>
     </div>
 
@@ -84,27 +84,28 @@
 (function() {
     var esc = window.mtEsc;
     var showToast = window.mtToast;
+    var ico = window.mtIcon;
     var curTab = "domain";
     var curData = null;
 
     function renderStatusBadge(item) {
-        var lockIcon = item.locked ? " 🔒" : "";
+        var lockIcon = item.locked ? (" " + ico("lock", "mt-ico-sm")) : "";
         if (item.action === "proxy") {
-            return '<span class="mt-pill mt-pill-purple">🛡️ 动态代理规则' + lockIcon + '</span>';
+            return '<span class="mt-pill mt-pill-purple">' + ico("shield", "mt-ico-sm") + ' 动态代理规则' + lockIcon + '</span>';
         }
         if (item.action === "direct") {
-            return '<span class="mt-pill mt-pill-ok">⚡ 动态直连规则' + lockIcon + '</span>';
+            return '<span class="mt-pill mt-pill-ok">' + ico("zap", "mt-ico-sm") + ' 动态直连规则' + lockIcon + '</span>';
         }
         if (item.status === "direct_ok") {
-            return '<span class="mt-pill mt-pill-ok">🟢 直连可达</span>';
+            return '<span class="mt-pill mt-pill-ok">' + ico("check", "mt-ico-sm") + ' 直连可达</span>';
         }
         if (item.status === "pending") {
-            return '<span class="mt-pill mt-pill-warn">⏳ 待双链路探测</span>';
+            return '<span class="mt-pill mt-pill-warn">' + ico("clock", "mt-ico-sm") + ' 待双链路探测</span>';
         }
         if (item.status === "ignored") {
-            return '<span class="mt-pill mt-pill-muted">🙈 已忽略</span>';
+            return '<span class="mt-pill mt-pill-muted">' + ico("eye-off", "mt-ico-sm") + ' 已忽略</span>';
         }
-        return '<span class="mt-pill mt-pill-muted">⚪ 均不可达</span>';
+        return '<span class="mt-pill mt-pill-muted">' + ico("circle-off", "mt-ico-sm") + ' 均不可达</span>';
     }
 
     window.mgSwitchTab = function(tab) {
@@ -165,9 +166,9 @@
                 '<td style="white-space:nowrap;">' + renderStatusBadge(item) + probeTime + '</td>' +
                 '<td style="white-space:nowrap;">' +
                     '<div class="mt-row-actions">' +
-                        '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'proxy\')">🛡️ 代理</button>' +
-                        (curTab === "domain" ? '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'direct\')">⚡ 直连</button>' : '') +
-                        '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgProbeOne(this)">🧪 复测</button>' +
+                        '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'proxy\')">' + ico("shield") + ' 代理</button>' +
+                        (curTab === "domain" ? '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'direct\')">' + ico("zap") + ' 直连</button>' : '') +
+                        '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgProbeOne(this)">' + ico("flask") + ' 复测</button>' +
                         '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'ignore\')">忽略</button>' +
                         '<button type="button" class="mt-btn mt-btn-danger mt-btn-sm" data-k="' + esc(item.key) + '" onclick="mgAct(this,\'delete\')">删</button>' +
                     '</div>' +
@@ -187,19 +188,19 @@
         document.getElementById("mg_st_direct_dom").textContent = st.direct_domains || 0;
         document.getElementById("mg_st_total").textContent = (st.total_domains || 0) + " / " + (st.total_ips || 0);
 
-        document.getElementById("mg_tab_domain").textContent = "🌐 漏网域名 (" + (st.total_domains || 0) + ")";
-        document.getElementById("mg_tab_ip").textContent = "📡 漏网纯 IP (" + (st.total_ips || 0) + ")";
+        document.getElementById("mg_tab_domain").innerHTML = ico("globe") + " 漏网域名 (" + (st.total_domains || 0) + ")";
+        document.getElementById("mg_tab_ip").innerHTML = ico("radar") + " 漏网纯 IP (" + (st.total_ips || 0) + ")";
 
         var pPill = document.getElementById("mg_rp_proxy_pill");
         if (pr.proxy_active) {
             var ph = (pr.hits && pr.hits.mt_match_proxy) || 0;
-            var tgtTxt = pr.proxy_target ? (" → " + pr.proxy_target) : "";
+            var tgtTxt = pr.proxy_target ? (" → " + esc(pr.proxy_target)) : "";
             var probeTxt = pr.probe_listener ? " · 独立探针" : "";
             pPill.className = "mt-pill mt-pill-ok";
-            pPill.textContent = "🟢 mt_match_proxy" + tgtTxt + " (" + (pr.proxy_count || 0) + " 规则 · 命中 " + ph + " 次" + probeTxt + ")";
+            pPill.innerHTML = '<span class="mt-dot" style="background:var(--mt-success);"></span> mt_match_proxy' + tgtTxt + ' (' + (pr.proxy_count || 0) + ' 规则 · 命中 ' + ph + ' 次' + probeTxt + ')';
         } else {
             pPill.className = "mt-pill mt-pill-warn";
-            pPill.textContent = "⚠️ 动态规则集未挂载（请保存并应用）";
+            pPill.innerHTML = ico("alert") + " 动态规则集未挂载（请保存并应用）";
         }
 
         var wPill = document.getElementById("mg_watcher_pill");
@@ -207,10 +208,10 @@
             wPill.style.display = "inline-flex";
             if (pr.watcher_running) {
                 wPill.className = "mt-pill mt-pill-ok";
-                wPill.textContent = "⚡ 实时日志流捕获运行中";
+                wPill.innerHTML = ico("zap") + " 实时日志流捕获运行中";
             } else {
                 wPill.className = "mt-pill mt-pill-muted";
-                wPill.textContent = "⏸️ 实时捕获未运行";
+                wPill.innerHTML = ico("pause") + " 实时捕获未运行";
             }
         }
 
@@ -246,14 +247,14 @@
     };
 
     window.mgScanNow = function(btn, reprobeAll) {
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳ 双链路探测中...";
+        btn.innerHTML = ico("loader", "mt-ico-spin") + " 双链路探测中...";
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_scan")%>', { reprobe: reprobeAll ? "1" : "0" })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 if (res.status === "ok") {
                     var np = (res.newly_proxied && res.newly_proxied.length) || 0;
                     showToast("探测完成：新捕获 " + ((res.captured_domains || 0) + (res.captured_ips || 0)) + " 条，实测 " + (res.probed || 0) + " 条，新入动态代理规则 " + np + " 条", "ok");
@@ -264,7 +265,7 @@
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("探测请求失败", "err");
             });
     };
@@ -286,20 +287,20 @@
 
     window.mgProbeOne = function(btn) {
         var key = btn.getAttribute("data-k");
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳";
+        btn.innerHTML = ico("loader", "mt-ico-spin");
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "match_probe")%>', { kind: curTab, key: key })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || "复测完成", res.status === "ok" ? "ok" : "err");
                 mgRefresh(false);
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("复测失败", "err");
             });
     };

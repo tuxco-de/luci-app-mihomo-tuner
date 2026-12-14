@@ -155,6 +155,7 @@ body.mt-ui ul.tabs > li > a,
 body.mt-ui ul.cbi-tabmenu > li > a {
     display: inline-flex !important;
     align-items: center;
+    gap: 6px;
     padding: 7px 15px !important;
     border-radius: var(--mt-radius-md) !important;
     border: 1px solid transparent !important;
@@ -505,6 +506,10 @@ body.mt-ui select.mt-native-select-hidden {
 }
 
 body.mt-ui .mt-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
     flex: 1 1 0;
     min-width: 72px;
     border: 1px solid transparent !important;
@@ -1327,4 +1332,57 @@ body.mt-ui .mt-grp-switch.is-off {
 
 .mt-grp-switch.is-on .mt-grp-switch-knob {
     transform: translateX(13px);
+}
+
+/* Unified Linear SVG Icons (.mt-ico) */
+.mt-ico {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.mt-ico > svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+}
+
+.mt-ico-sm,
+.mt-ico-sm > svg {
+    width: 13px;
+    height: 13px;
+}
+
+.mt-tag .mt-ico,
+.mt-tag .mt-ico > svg,
+.mt-btn-sm .mt-ico,
+.mt-btn-sm .mt-ico > svg,
+.mt-grp-lock .mt-ico,
+.mt-grp-lock .mt-ico > svg {
+    width: 13px;
+    height: 13px;
+}
+
+.mt-tag {
+    gap: 4px;
+}
+
+.mt-ico-spin > svg {
+    animation: mt-spin 0.85s linear infinite;
+}
+
+@keyframes mt-spin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+}
+
+i[data-mt-icon] {
+    font-style: normal;
+    display: inline-flex;
+    align-items: center;
 }

@@ -57,9 +57,9 @@ s = m:section(TypedSection, "mihomo_tuner", translate("核心联动与调优参�
 s.anonymous = true
 s.addremove = false
 
-s:tab("link", translate("🔗 Mihomo 联动开关"))
-s:tab("smart", translate("🧠 Smart 全局覆写"))
-s:tab("csv", translate("📊 数据轮转与去噪"))
+s:tab("link", translate("Mihomo 联动开关"))
+s:tab("smart", translate("Smart 全局覆写"))
+s:tab("csv", translate("数据轮转与去噪"))
 
 -- 子标签 1：Mihomo 联动开关
 o = s:taboption("link", Flag, "oc_enable", translate("启用 Mihomo 深度增强"), translate("开启后自动维护覆写钩子并通过 Mihomo REST API 无感热重载配置"))

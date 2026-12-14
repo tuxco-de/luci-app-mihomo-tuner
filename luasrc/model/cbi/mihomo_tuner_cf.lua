@@ -14,12 +14,12 @@ o.template = "mihomo_tuner/overview"
 
 -- 分组 2：优选策略与定时调度（按功能子标签分组 + 双列网格）
 s = m:section(TypedSection, "mihomo_tuner", translate("优选策略与定时调度"),
-    translate("<b>策略建议：</b>大吞吐视频/下载代理节点推荐【🚀 传输速度优先】或【⚖️ 智能均衡模式】；交互/游戏/AI 对话节点推荐【⚡ 响应延迟优先】并启用优先锁定。"))
+    translate("<b>策略建议：</b>大吞吐视频/下载代理节点推荐【传输速度优先】或【智能均衡模式】；交互/游戏/AI 对话节点推荐【响应延迟优先】并启用优先锁定。"))
 s.anonymous = true
 s.addremove = false
 
-s:tab("strategy", translate("⚡ 优选策略"))
-s:tab("schedule", translate("⏱️ 测速参数与定时"))
+s:tab("strategy", translate("优选策略"))
+s:tab("schedule", translate("测速参数与定时"))
 
 -- 子标签 1：优选策略
 o = s:taboption("strategy", Flag, "enabled", translate("启用 CF 代理节点优选"), translate("关闭并保存后，将自动清理 Mihomo 与系统 Hosts 中由本模块注入的 CF 节点 IP 映射并停用定时测速"))
@@ -27,9 +27,9 @@ o.rmempty = false
 o.default = "1"
 
 o = s:taboption("strategy", ListValue, "opt_mode", translate("优选策略模式"), translate("速度优先按下载带宽最高选取；智能均衡在带宽达标后选最低延迟；延迟优先支持机房与直连网段锁定"))
-o:value("speed", translate("🚀 传输速度优先"))
-o:value("balance", translate("⚖️ 智能均衡模式"))
-o:value("latency", translate("⚡ 响应延迟优先"))
+o:value("speed", translate("传输速度优先"))
+o:value("balance", translate("智能均衡模式"))
+o:value("latency", translate("响应延迟优先"))
 o.default = "speed"
 
 o = s:taboption("strategy", Value, "min_speed", translate("均衡模式带宽门槛 (MB/s)"), translate("候选节点实测带宽达到此速度后，优先选取其中延迟最低者"))

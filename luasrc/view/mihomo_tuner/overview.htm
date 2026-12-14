@@ -13,16 +13,16 @@
 
         <div class="mt-actions">
             <button type="button" id="cf_ov_btn_run" class="mt-btn mt-btn-primary" onclick="cfOverviewRun()">
-                ⚡ 立即测速并应用
+                <i data-mt-icon="zap"></i> 立即测速并应用
             </button>
             <button type="button" id="cf_ov_btn_stop" class="mt-btn mt-btn-danger-solid" onclick="cfOverviewStop()" style="display:none;">
-                ⏹ 停止测速
+                <i data-mt-icon="square"></i> 停止测速
             </button>
             <button type="button" id="cf_ov_btn_scan" class="mt-btn mt-btn-ghost" onclick="cfDiscoverNodes(this)">
-                🔍 扫描 Clash CF 节点
+                <i data-mt-icon="search"></i> 扫描 Clash CF 节点
             </button>
             <button type="button" id="cf_ov_btn_apply" class="mt-btn mt-btn-ghost" onclick="cfOverviewApply()">
-                🔄 同步至 Mihomo
+                <i data-mt-icon="refresh"></i> 同步至 Mihomo
             </button>
         </div>
     </div>
@@ -44,7 +44,7 @@
         <div class="mt-tile">
             <div class="mt-tile-label">
                 <span>当前生效最优 IPv4</span>
-                <button type="button" id="cf_copy_v4_btn" class="mt-btn mt-btn-ghost mt-btn-sm" style="display:none;" onclick="mtCopy(window.__cfLastStatus && window.__cfLastStatus.optimal_ip)">📋 复制</button>
+                <button type="button" id="cf_copy_v4_btn" class="mt-btn mt-btn-ghost mt-btn-sm" style="display:none;" onclick="mtCopy(window.__cfLastStatus && window.__cfLastStatus.optimal_ip)"><i data-mt-icon="copy"></i> 复制</button>
             </div>
             <div id="cf_ov_v4_body"><span style="color:var(--mt-text-muted);">加载中...</span></div>
         </div>
@@ -52,7 +52,7 @@
         <div class="mt-tile">
             <div class="mt-tile-label">
                 <span>当前生效最优 IPv6</span>
-                <button type="button" id="cf_copy_v6_btn" class="mt-btn mt-btn-ghost mt-btn-sm" style="display:none;" onclick="mtCopy(window.__cfLastStatus && window.__cfLastStatus.optimal_ipv6)">📋 复制</button>
+                <button type="button" id="cf_copy_v6_btn" class="mt-btn mt-btn-ghost mt-btn-sm" style="display:none;" onclick="mtCopy(window.__cfLastStatus && window.__cfLastStatus.optimal_ipv6)"><i data-mt-icon="copy"></i> 复制</button>
             </div>
             <div id="cf_ov_v6_body"><span style="color:var(--mt-text-muted);">加载中...</span></div>
         </div>
@@ -69,7 +69,7 @@
 
     <div class="mt-subblock">
         <div class="mt-subblock-head">
-            <span class="mt-section-title">🛰️ 已自动识别并加速的 Clash CF 代理节点</span>
+            <span class="mt-section-title"><i data-mt-icon="radar"></i> 已自动识别并加速的 Clash CF 代理节点</span>
             <span class="mt-section-sub">仅针对以下代理节点域名注入优选 IP（普通网站分流零干扰）</span>
         </div>
         <div class="mt-table-wrap">
@@ -93,7 +93,7 @@
     <div id="cf_cand_wrap" class="mt-subblock" style="display:none;">
         <div class="mt-subblock-head" style="cursor:pointer;user-select:none;" onclick="cfToggleCandidates()">
             <span class="mt-section-title">
-                <span id="cf_cand_arrow">▶</span> 📊 最近测速候选节点排行 <span id="cf_cand_count" class="mt-section-sub" style="font-weight:normal;"></span>
+                <span id="cf_cand_arrow"><i data-mt-icon="chevron-right"></i></span> <i data-mt-icon="chart"></i> 最近测速候选节点排行 <span id="cf_cand_count" class="mt-section-sub" style="font-weight:normal;"></span>
             </span>
             <div class="mt-actions" onclick="event.stopPropagation()">
                 <button type="button" id="cf_cand_tab_v4" class="mt-btn mt-btn-primary mt-btn-sm" onclick="cfSwitchCandTab('v4')">IPv4</button>
@@ -140,20 +140,21 @@
         SYD: "澳大利亚悉尼", MEL: "澳大利亚墨尔本"
     };
 
-    var modeLabel = {
-        speed: "🚀 传输速度优先",
-        balance: "⚖️ 智能均衡模式",
-        latency: "⚡ 响应延迟优先"
+    var ico = window.mtIcon;
+    var modeMeta = {
+        speed: { icon: "gauge", text: "传输速度优先" },
+        balance: { icon: "scale", text: "智能均衡模式" },
+        latency: { icon: "zap", text: "响应延迟优先" }
     };
 
     function renderBadges(colo, lat, speed) {
         var html = '<div class="mt-tags" style="margin-top:4px;">';
         if (colo && colo !== '' && colo !== 'N/A') {
             var cname = coloMap[colo] ? (coloMap[colo] + ' (' + colo + ')') : colo;
-            html += '<span class="mt-tag mt-tag-info">📍 ' + esc(cname) + '</span>';
+            html += '<span class="mt-tag mt-tag-info">' + ico("pin") + ' ' + esc(cname) + '</span>';
         }
-        if (lat && lat !== '') html += '<span class="mt-tag mt-tag-ok">⚡ ' + esc(lat) + '</span>';
-        if (speed && speed !== '') html += '<span class="mt-tag mt-tag-purple">🚀 ' + esc(speed) + '</span>';
+        if (lat && lat !== '') html += '<span class="mt-tag mt-tag-ok">' + ico("zap") + ' ' + esc(lat) + '</span>';
+        if (speed && speed !== '') html += '<span class="mt-tag mt-tag-purple">' + ico("gauge") + ' ' + esc(speed) + '</span>';
         html += '</div>';
         return html;
     }
@@ -180,7 +181,7 @@
         if (!tbody) return;
         var nodes = data.proxy_nodes || [];
         if (nodes.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--mt-text-muted);padding:16px;">未发现 Cloudflare 代理节点，请点击上方「🔍 扫描 Clash CF 节点」。</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--mt-text-muted);padding:16px;">未发现 Cloudflare 代理节点，请点击上方「扫描 Clash CF 节点」。</td></tr>';
             return;
         }
         var ipTxt = '';
@@ -200,7 +201,7 @@
                 '<td style="white-space:nowrap;"><span class="mt-tag mt-tag-info">' + esc(n.type || 'proxy') + '</span></td>' +
                 '<td style="white-space:nowrap;">' + ipTxt + '</td>' +
                 '<td style="white-space:nowrap;">' +
-                    '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-dom="' + esc(n.server) + '" onclick="cfVerifyNodeDns(this)">🧪 验证</button>' +
+                    '<button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" data-dom="' + esc(n.server) + '" onclick="cfVerifyNodeDns(this)">' + ico("flask") + ' 验证</button>' +
                     '<span class="cf-node-dns-res" style="margin-left:8px;font-size:0.84em;"></span>' +
                 '</td>' +
             '</tr>';
@@ -271,7 +272,7 @@
             pill.innerHTML = '<span class="mt-dot" style="background:var(--mt-success);"></span> 节点优选已启用 · 空闲';
             btnRun.style.display = 'inline-flex';
             btnRun.disabled = false;
-            btnRun.textContent = '⚡ 立即测速并应用';
+            btnRun.innerHTML = ico("zap") + ' 立即测速并应用';
             btnStop.style.display = 'none';
             btnScan.disabled = false;
         } else {
@@ -279,14 +280,15 @@
             pill.innerHTML = '<span class="mt-dot" style="background:#94a3b8;"></span> 节点优选已停用';
             btnRun.style.display = 'inline-flex';
             btnRun.disabled = false;
-            btnRun.textContent = '⚡ 立即测速并应用';
+            btnRun.innerHTML = ico("zap") + ' 立即测速并应用';
             btnStop.style.display = 'none';
             btnScan.disabled = false;
         }
 
         var modePill = document.getElementById('cf_ov_mode_pill');
         modePill.style.display = 'inline-flex';
-        modePill.textContent = modeLabel[data.opt_mode] || data.opt_mode;
+        var mm = modeMeta[data.opt_mode];
+        modePill.innerHTML = mm ? (ico(mm.icon) + ' ' + esc(mm.text)) : esc(data.opt_mode || '');
 
         var nodes = data.proxy_nodes || [];
         var nodesPill = document.getElementById('cf_ov_nodes_pill');
@@ -349,7 +351,7 @@
     window.cfOverviewRun = function() {
         var btn = document.getElementById('cf_ov_btn_run');
         btn.disabled = true;
-        btn.textContent = '⏳ 正在启动...';
+        btn.innerHTML = ico("loader", "mt-ico-spin") + ' 正在启动...';
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "run_now")%>')
             .then(function(r) { return r.json(); })
             .then(function() {
@@ -359,7 +361,7 @@
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = '⚡ 立即测速并应用';
+                btn.innerHTML = ico("zap") + ' 立即测速并应用';
                 showToast('启动测速失败', 'err');
             });
     };
@@ -377,21 +379,21 @@
     };
 
     window.cfDiscoverNodes = function(btn) {
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = '⏳ 扫描中...';
+        btn.innerHTML = ico("loader", "mt-ico-spin") + ' 扫描中...';
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "discover_nodes")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || '扫描完成', res.status === 'ok' ? 'ok' : 'warn');
                 cfRefreshOverviewNow();
                 if (window.cfRefreshLogNow) window.cfRefreshLogNow();
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast('扫描失败', 'err');
             });
     };
@@ -416,31 +418,31 @@
         var dom = btn.getAttribute('data-dom');
         var resEl = btn.parentNode.querySelector('.cf-node-dns-res');
         btn.disabled = true;
-        btn.textContent = '⏳';
+        btn.innerHTML = ico("loader", "mt-ico-spin");
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "query_dns")%>', { domain: dom })
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = '🧪 验证';
+                btn.innerHTML = ico("flask") + ' 验证';
                 if (res.status === 'ok' && res.ips && res.ips.length > 0) {
                     var hit = window.__cfLastStatus && (res.ips.indexOf(window.__cfLastStatus.optimal_ip) !== -1 || res.ips.indexOf(window.__cfLastStatus.optimal_ipv6) !== -1);
                     resEl.innerHTML = hit
-                        ? '<span style="color:var(--mt-success);font-weight:600;">✅ 命中 (' + esc(res.ips.join(', ')) + ')</span>'
-                        : '<span style="color:var(--mt-warn);">⚠️ ' + esc(res.ips.join(', ')) + '</span>';
+                        ? '<span style="color:var(--mt-success);font-weight:600;display:inline-flex;align-items:center;gap:4px;">' + ico("check", "mt-ico-sm") + ' 命中 (' + esc(res.ips.join(', ')) + ')</span>'
+                        : '<span style="color:var(--mt-warn);display:inline-flex;align-items:center;gap:4px;">' + ico("alert", "mt-ico-sm") + ' ' + esc(res.ips.join(', ')) + '</span>';
                 } else {
-                    resEl.innerHTML = '<span style="color:var(--mt-danger);">❌ 解析失败</span>';
+                    resEl.innerHTML = '<span style="color:var(--mt-danger);display:inline-flex;align-items:center;gap:4px;">' + ico("x-circle", "mt-ico-sm") + ' 解析失败</span>';
                 }
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = '🧪 验证';
+                btn.innerHTML = ico("flask") + ' 验证';
             });
     };
 
     window.cfToggleCandidates = function() {
         candExpanded = !candExpanded;
         document.getElementById('cf_cand_body').style.display = candExpanded ? 'block' : 'none';
-        document.getElementById('cf_cand_arrow').textContent = candExpanded ? '▼' : '▶';
+        document.getElementById('cf_cand_arrow').innerHTML = candExpanded ? ico("chevron-down") : ico("chevron-right");
     };
 
     window.cfSwitchCandTab = function(tab) {

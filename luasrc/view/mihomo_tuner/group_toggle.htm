@@ -9,7 +9,7 @@
         <div class="mt-actions">
             <input type="text" id="gt_filter_input" class="mt-input mt-grp-search" placeholder="筛选策略组名称或规则..." oninput="gtFilterGroups()" />
             <button type="button" id="gt_restore_all_btn" class="mt-btn mt-btn-warn" style="display:none;" onclick="gtRestoreAll(this)">
-                ↩️ 恢复全部停用组
+                <i data-mt-icon="rotate-ccw"></i> 恢复全部停用组
             </button>
         </div>
     </div>
@@ -30,6 +30,7 @@
 (function() {
     var esc = window.mtEsc;
     var showToast = window.mtToast;
+    var ico = window.mtIcon;
     var cachedGroups = [];
     var busyMap = {};
     var expanded = false;
@@ -92,9 +93,9 @@
         if (expandBar && expandBtn) {
             if (!kw && shown.length > COLLAPSE_LIMIT) {
                 expandBar.style.display = "block";
-                expandBtn.textContent = expanded
-                    ? "收起策略组列表 ▴"
-                    : ("展开全部 " + shown.length + " 个策略组（还有 " + (shown.length - limit) + " 个）▾");
+                expandBtn.innerHTML = expanded
+                    ? ('收起策略组列表 ' + ico("chevron-up"))
+                    : ('展开全部 ' + shown.length + ' 个策略组（还有 ' + (shown.length - limit) + ' 个） ' + ico("chevron-down"));
             } else {
                 expandBar.style.display = "none";
             }
@@ -110,7 +111,7 @@
 
             var rightCtrl = "";
             if (isProt) {
-                rightCtrl = '<span class="mt-grp-lock" title="' + esc(item.protect_reason || "受保护策略组") + '">🔒 受保护</span>';
+                rightCtrl = '<span class="mt-grp-lock" title="' + esc(item.protect_reason || "受保护策略组") + '">' + ico("lock") + ' 受保护</span>';
             } else {
                 var checked = !isOff;
                 rightCtrl =
@@ -228,20 +229,20 @@
     };
 
     window.gtRestoreAll = function(btn) {
-        var orig = btn.textContent;
+        var orig = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = "⏳ 恢复中...";
+        btn.innerHTML = ico("loader", "mt-ico-spin") + " 恢复中...";
         window.mtPost('<%=luci.dispatcher.build_url("admin", "services", "mihomo_tuner", "oc_restore_all_groups")%>')
             .then(function(r) { return r.json(); })
             .then(function(res) {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast(res.message || "已恢复全部策略组", res.status === "ok" ? "ok" : "err");
                 if (window.mtReloadDashStatus) window.mtReloadDashStatus();
             })
             .catch(function() {
                 btn.disabled = false;
-                btn.textContent = orig;
+                btn.innerHTML = orig;
                 showToast("恢复失败", "err");
             });
     };

@@ -4,7 +4,7 @@
 <div class="mt-card">
     <div class="mt-toolbar" style="margin-top:0;">
         <div class="mt-actions">
-            <input type="text" id="cf_log_filter" class="mt-input" style="min-width:210px;" placeholder="🔎 筛选日志关键词..." oninput="cfRenderFilteredLog()" />
+            <input type="text" id="cf_log_filter" class="mt-input" style="min-width:210px;" placeholder="筛选日志关键词..." oninput="cfRenderFilteredLog()" />
             <span id="cf_log_line_count" class="mt-section-sub"></span>
         </div>
         <div class="mt-actions">
@@ -12,10 +12,10 @@
                 <input type="checkbox" id="cf_auto_scroll" checked /> 自动滚动最新
             </label>
             <button type="button" class="mt-btn mt-btn-ghost mt-btn-sm" onclick="cfCopyLog()">
-                📋 复制日志
+                <i data-mt-icon="copy"></i> 复制日志
             </button>
             <button type="button" class="mt-btn mt-btn-danger mt-btn-sm" onclick="cfClearLog()">
-                🗑️ 清空日志
+                <i data-mt-icon="trash"></i> 清空日志
             </button>
         </div>
     </div>
