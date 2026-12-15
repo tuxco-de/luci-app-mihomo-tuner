@@ -74,6 +74,22 @@ do
     local k = mt.parse_match_payload("[TCP] 192.168.1.2:5000 --> google.com:443 match DOMAIN-SUFFIX using Proxy")
     eq(k, nil, "non-MATCH rule ignored")
 end
+do
+    local k, v, p = mt.parse_match_payload("[TCP] dial 🐟 漏网之鱼 (match Match/) 192.168.100.171:55608 --> noint.net:443 error: dial tcp 172.67.223.195:443: i/o timeout")
+    eq(k, "domain", "warning dial-timeout Match kind")
+    eq(v, "noint.net", "warning dial-timeout Match domain")
+    eq(p, 443, "warning dial-timeout Match port")
+end
+do
+    local k, v, p = mt.parse_match_payload("[UDP] dial 🐟 漏网之鱼 (match Final/) 192.168.100.171:51234 --> [2606:4700::1]:8443 error: i/o timeout")
+    eq(k, "ip", "warning dial-timeout Final IPv6 kind")
+    eq(v, "2606:4700::1", "warning dial-timeout Final IPv6 key")
+    eq(p, 8443, "warning dial-timeout Final IPv6 port")
+end
+do
+    local k = mt.parse_match_payload("[TCP] dial 🚀 节点选择 (match DomainSuffix/cloudflare-dns.com) mihomo --> cloudflare-dns.com:443 error: context canceled")
+    eq(k, nil, "warning non-MATCH rule ignored")
+end
 
 -- 5. acquire_dir_lock / release_dir_lock (mutual exclusion & stale PID reclaim)
 do

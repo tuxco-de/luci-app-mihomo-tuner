@@ -80,12 +80,15 @@ function M.sanitize_ip(raw)
     return ip
 end
 
--- Parse Mihomo info log payload for MATCH/FINAL hits
--- Example: "[TCP] 100.65.165.194:49866 --> www.nodeseek.com:443 match Match using DIRECT"
+-- Parse Mihomo info & warning log payloads for MATCH/FINAL hits
+-- Info example:    "[TCP] 100.65.165.194:49866 --> www.nodeseek.com:443 match Match using DIRECT"
+-- Warning example: "[TCP] dial 🐟 漏网之鱼 (match Match/) 192.168.100.171:55608 --> noint.net:443 error: dial tcp ... i/o timeout"
 function M.parse_match_payload(payload)
     if type(payload) ~= "string" then return nil end
     local dst = payload:match("%-%->%s+([^%s]+)%s+[Mm][Aa][Tt][Cc][Hh]%s+[Mm][Aa][Tt][Cc][Hh]")
         or payload:match("%-%->%s+([^%s]+)%s+[Mm][Aa][Tt][Cc][Hh]%s+[Ff][Ii][Nn][Aa][Ll]")
+        or payload:match("%([Mm][Aa][Tt][Cc][Hh]%s+[Mm][Aa][Tt][Cc][Hh][^%)]*%).-%-%->%s+([^%s]+)")
+        or payload:match("%([Mm][Aa][Tt][Cc][Hh]%s+[Ff][Ii][Nn][Aa][Ll][^%)]*%).-%-%->%s+([^%s]+)")
     if not dst or dst == "" then return nil end
 
     local host, port_str
