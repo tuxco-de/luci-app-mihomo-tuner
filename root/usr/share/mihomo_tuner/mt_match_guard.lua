@@ -18,8 +18,8 @@ local RP_PROXY_DOM = RP_DIR .. "/mt_match_proxy.yaml"
 local RP_PROXY_IP  = RP_DIR .. "/mt_match_proxy_ip.yaml"
 local RP_DIRECT_DOM = RP_DIR .. "/mt_match_direct.yaml"
 
-local MAX_DOMAINS = 400
-local MAX_IPS = 200
+local MAX_DOMAINS = 1000
+local MAX_IPS = 300
 local MAX_PROBES_PER_RUN = 15
 local MAX_REPROBE_PER_RUN = 45
 local PROBE_CONCURRENCY = 5
@@ -120,7 +120,7 @@ local function prune_table(tbl, limit)
     for k, v in pairs(tbl) do
         keys[#keys + 1] = {
             k = k,
-            keep_prio = (v.locked and 3) or (v.action == "proxy" and 2) or (v.action == "direct" and 1) or 0,
+            keep_prio = (v.locked and 4) or (v.action == "proxy" and 3) or (v.status == "pending" and 2) or (v.action == "direct" and 1) or 0,
             ts = v.last_seen_ts or 0
         }
     end

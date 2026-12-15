@@ -150,7 +150,8 @@ local function watch_via_nixio(port, secret, probe_ip_en)
 
     local sent = 0
     while sent < #req do
-        local n = sock:send(req, sent + 1)
+        -- nixio sock:send offset is 0-based; slice remaining substring directly to avoid off-by-one
+        local n = sock:send(sent == 0 and req or req:sub(sent + 1))
         if not n or n <= 0 then
             sock:close()
             return false
@@ -168,7 +169,7 @@ local function watch_via_nixio(port, secret, probe_ip_en)
 
     while true do
         local chunk, err_code = sock:recv(4096)
-        if chunk == nil then
+        if not chunk then
             if (eagain and err_code == eagain) or (ewould and err_code == ewould) then
                 -- Idle read timeout: re-check UCI config so disable takes effect without waiting for restart
                 local en, next_probe_ip, next_port, next_secret = get_runtime_cfg()
