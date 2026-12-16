@@ -523,7 +523,25 @@ local function record_match_hit(data, kind, key, dst_ip, port_num, now_str, now_
     return false, false
 end
 
-local function drain_watcher_queue(data, now_str, now_ts)
+local function purge_proxy_server_records(data, proxy_servers)
+    local purged = 0
+    local rules_changed = false
+    if type(data) ~= "table" or type(data.domains) ~= "table" or type(proxy_servers) ~= "table" then
+        return 0, false
+    end
+    for dom, rec in pairs(data.domains) do
+        if proxy_servers[dom] then
+            if type(rec) == "table" and (rec.action == "proxy" or rec.action == "direct") then
+                rules_changed = true
+            end
+            data.domains[dom] = nil
+            purged = purged + 1
+        end
+    end
+    return purged, rules_changed
+end
+
+local function drain_watcher_queue(data, now_str, now_ts, proxy_servers)
     local work_file = QUEUE_FILE .. ".work." .. get_self_pid()
     if not os.rename(QUEUE_FILE, work_file) then
         return 0, 0, false, false
@@ -537,7 +555,7 @@ local function drain_watcher_queue(data, now_str, now_ts)
             local port_num = tonumber(raw_port) or 443
             if kind == "domain" then
                 local dom = sanitize_domain(raw_key)
-                if dom then
+                if dom and not (proxy_servers and proxy_servers[dom]) then
                     local is_new, sc = record_match_hit(data, "domain", dom, "", port_num, now_str, now_ts)
                     hit_bumped = true
                     if is_new then cap_doms = cap_doms + 1 end
@@ -614,9 +632,14 @@ local function cmd_scan(args)
 
         local auto_direct = (uci:get(CONF, "config", "match_auto_direct") or "0") == "1"
         local probe_ips_en = (uci:get(CONF, "config", "match_probe_ip") or "1") == "1"
+        local proxy_servers = mt.load_proxy_server_domains(uci)
+
+        -- 0. Purge any subscription proxy server domains that must never enter MATCH dynamic rules
+        local purged_cnt, purged_rules_changed = purge_proxy_server_records(data, proxy_servers)
 
         -- 1a. Drain real-time MATCH log stream queue (captures millisecond SNI-RST / short connections)
-        local captured_doms, captured_ips, dirty_struct, hits_bumped = drain_watcher_queue(data, now_str, now_ts)
+        local captured_doms, captured_ips, dirty_struct, hits_bumped = drain_watcher_queue(data, now_str, now_ts, proxy_servers)
+        if purged_cnt > 0 then dirty_struct = true end
 
         -- 1b. Also snapshot active MATCH connections from Mihomo API (long-lived connections fallback)
         local code, raw = api_request("GET", "/connections")
@@ -633,7 +656,7 @@ local function cmd_scan(args)
                         local dst_ip = sanitize_ip(meta.destinationIP or "")
                         local port_num = tonumber(meta.destinationPort or 0) or 0
 
-                        if dom then
+                        if dom and not proxy_servers[dom] then
                             local is_new, sc = record_match_hit(data, "domain", dom, dst_ip, port_num, now_str, now_ts)
                             hits_bumped = true
                             if is_new then captured_doms = captured_doms + 1 end
@@ -681,7 +704,7 @@ local function cmd_scan(args)
 
         local probed_count = 0
         local newly_proxied = {}
-        local rules_changed = false
+        local rules_changed = purged_rules_changed
         local max_probes = reprobe_all and MAX_REPROBE_PER_RUN or MAX_PROBES_PER_RUN
 
         local probe_queue = {}
@@ -1081,8 +1104,14 @@ if action == "scan" then
     cmd_scan(arg)
 elseif action == "sync" then
     local data = load_records()
+    local proxy_servers = mt.load_proxy_server_domains(uci)
+    local purged_cnt = purge_proxy_server_records(data, proxy_servers)
+    if purged_cnt > 0 then
+        save_records(data)
+        log(string.format("已自动清理 %d 条误入漏网规则的订阅代理节点域名", purged_cnt))
+    end
     local s = sync_dynamic_providers(data)
-    io.write(json.stringify({ status = "ok", sync = s }))
+    io.write(json.stringify({ status = "ok", purged_proxy_nodes = purged_cnt, sync = s }))
 elseif action == "set_action" then
     cmd_set_action(arg[2], arg[3], arg[4])
 elseif action == "probe_one" then

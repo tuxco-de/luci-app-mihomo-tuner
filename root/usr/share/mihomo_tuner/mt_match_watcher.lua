@@ -74,6 +74,7 @@ local seen_recent = {}
 local seen_count = 0
 local last_trigger_ts = 0
 local known_dom, known_ip = load_known_records()
+local proxy_servers = mt.load_proxy_server_domains(uci_mod.cursor())
 local last_known_ts = os.time()
 
 local function prune_seen(now)
@@ -105,7 +106,13 @@ local function handle_log_line(line, probe_ip_en)
     local now = os.time()
     if (now - last_known_ts) >= KNOWN_REFRESH_SEC then
         known_dom, known_ip = load_known_records()
+        proxy_servers = mt.load_proxy_server_domains(uci_mod.cursor())
         last_known_ts = now
+    end
+
+    -- Never capture subscription proxy server domains as MATCH fallback targets
+    if kind == "domain" and proxy_servers[key] then
+        return
     end
 
     local is_known = (kind == "domain" and known_dom[key]) or (kind == "ip" and known_ip[key])

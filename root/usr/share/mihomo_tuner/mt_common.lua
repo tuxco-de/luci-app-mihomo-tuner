@@ -120,6 +120,76 @@ function M.get_oc_api_info(uci)
     return tostring(port), tostring(secret)
 end
 
+function M.get_runtime_yaml(uci)
+    local p = io.popen("ps w 2>/dev/null | awk '/\\/clash / && /-f / {for(i=1;i<=NF;i++) if($i==\"-f\") {print $(i+1); exit}}'")
+    if p then
+        local out = (p:read("*a") or ""):gsub("%s+$", "")
+        p:close()
+        if out ~= "" then
+            local f = io.open(out, "r")
+            if f then f:close(); return out end
+        end
+    end
+    local cfg = uci and uci:get("openclash", "config", "config_path") or ""
+    if cfg ~= "" then
+        local base = cfg:match("([^/]+)$")
+        if base then
+            local rt = "/etc/openclash/" .. base
+            local f = io.open(rt, "r")
+            if f then f:close(); return rt end
+        end
+    end
+    return nil
+end
+
+-- Return a set of all subscription proxy server domains (lowercase) so MATCH-Guard never captures proxy nodes
+function M.load_proxy_server_domains(uci)
+    local cache_file = "/tmp/mt_oc_all_proxy_servers"
+    local st = M.file_stat(cache_file)
+    local now = os.time()
+    local fresh = (st and st.mtime and (now - st.mtime) < 1800)
+
+    if not fresh then
+        local yaml = M.get_runtime_yaml(uci)
+        if yaml then
+            local p = io.popen("ruby /usr/share/mihomo_tuner/mt_openclash.rb discover " .. M.shell_quote(yaml) .. " 2>/dev/null")
+            if p then
+                local seen = {}
+                local lines = {}
+                for row in p:lines() do
+                    local srv = row:match("^[^|]+|([^|]+)")
+                    local dom = M.sanitize_domain(srv)
+                    if dom and not seen[dom] then
+                        seen[dom] = true
+                        lines[#lines + 1] = dom
+                    end
+                end
+                p:close()
+                table.sort(lines)
+                local tmp = cache_file .. ".tmp." .. M.get_self_pid()
+                local wf = io.open(tmp, "w")
+                if wf then
+                    for _, d in ipairs(lines) do wf:write(d, "\n") end
+                    wf:close()
+                    os.rename(tmp, cache_file)
+                end
+                return seen
+            end
+        end
+    end
+
+    local set = {}
+    local f = io.open(cache_file, "r")
+    if f then
+        for line in f:lines() do
+            local dom = M.sanitize_domain(line)
+            if dom then set[dom] = true end
+        end
+        f:close()
+    end
+    return set
+end
+
 -- Create a chmod-600 curl config file containing Authorization header so secret never appears in `ps`
 function M.create_auth_curl_cfg(secret)
     if not secret or secret == "" then return nil end

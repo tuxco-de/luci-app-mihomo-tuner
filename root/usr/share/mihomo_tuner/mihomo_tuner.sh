@@ -312,7 +312,7 @@ check_domain() {
     dom=$(sanitize_domain "$1") || return 1
 
     # Method 1: Public DNS resolution (fast and immune to local /etc/hosts / Fake-IP)
-    local ips first_v4=""
+    local ips first_v4="" first_v6=""
     ips=$(resolve_public_ips "$dom" "223.5.5.5")
     if [ -z "$ips" ]; then
         ips=$(resolve_public_ips "$dom" "119.29.29.29")
@@ -324,24 +324,24 @@ check_domain() {
             return 0
         fi
         case "$ip" in
-            *:*) ;;
-            *) [ -z "$first_v4" ] && first_v4="$ip" ;;
+            *:*) [ -z "$first_v6" ] && first_v6="$ip" ;;
+            *)   [ -z "$first_v4" ] && first_v4="$ip" ;;
         esac
     done
 
-    # Method 2: HTTP/HTTPS header probe using --resolve to public IP (avoids self-validation via /etc/hosts)
+    # Method 2: HTTP/HTTPS header probe via run_as_nobody + --resolve (bypasses OpenClash transparent proxy & /etc/hosts)
     if [ -n "$first_v4" ]; then
-        if curl -s -I -m 3 --resolve "${dom}:443:${first_v4}" "https://${dom}" 2>&1 | grep -qiE "server:[[:space:]]*cloudflare|cf-ray:|cf-cache-status:"; then
+        if run_as_nobody curl -s -I -m 3 --resolve "${dom}:443:${first_v4}" "https://${dom}" 2>&1 | grep -qiE "server:[[:space:]]*cloudflare|cf-ray:|cf-cache-status:"; then
             return 0
         fi
-        if curl -s -I -m 3 --resolve "${dom}:80:${first_v4}" "http://${dom}" 2>&1 | grep -qiE "server:[[:space:]]*cloudflare|cf-ray:|cf-cache-status:"; then
+        if run_as_nobody curl -s -I -m 3 --resolve "${dom}:80:${first_v4}" "http://${dom}" 2>&1 | grep -qiE "server:[[:space:]]*cloudflare|cf-ray:|cf-cache-status:"; then
             return 0
         fi
-    else
-        if curl -s -I -m 3 "https://${dom}" 2>&1 | grep -qiE "server:[[:space:]]*cloudflare|cf-ray:|cf-cache-status:"; then
+    elif [ -n "$first_v6" ]; then
+        if run_as_nobody curl -g -s -I -m 3 --resolve "${dom}:443:[${first_v6}]" "https://${dom}" 2>&1 | grep -qiE "server:[[:space:]]*cloudflare|cf-ray:|cf-cache-status:"; then
             return 0
         fi
-        if curl -s -I -m 3 "http://${dom}" 2>&1 | grep -qiE "server:[[:space:]]*cloudflare|cf-ray:|cf-cache-status:"; then
+        if run_as_nobody curl -g -s -I -m 3 --resolve "${dom}:80:[${first_v6}]" "http://${dom}" 2>&1 | grep -qiE "server:[[:space:]]*cloudflare|cf-ray:|cf-cache-status:"; then
             return 0
         fi
     fi
@@ -1037,6 +1037,10 @@ discover_oc_cf_proxies() {
     local raw_list
     raw_list=$(ruby "$OC_RB" discover "$yaml_path" 2>/dev/null)
     if [ -n "$raw_list" ]; then
+        # Save ALL subscription proxy server domains so MATCH-Guard always excludes proxy nodes
+        local all_srv_tmp="/tmp/mt_oc_all_proxy_servers.tmp.$$"
+        printf '%s\n' "$raw_list" | awk -F'|' 'NF>=2 && $2!="" {print tolower($2)}' | sort -u > "$all_srv_tmp"
+        mv -f "$all_srv_tmp" "/tmp/mt_oc_all_proxy_servers" 2>/dev/null || rm -f "$all_srv_tmp"
         local checked_ok=" " checked_bad=" "
         local old_ifs="$IFS"
         IFS='
