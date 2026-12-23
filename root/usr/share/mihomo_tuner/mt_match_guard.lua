@@ -218,6 +218,16 @@ local function run_dual_cmds(direct_cmd, proxy_cmd)
     return d_out, p_out
 end
 
+local function is_proxy_http_ok(code)
+    local c = tonumber(code) or 0
+    if c < 100 then return false end
+    -- Exclude proxy auth (407), proxy/gateway dial failures (502/504), and CF origin-unreachable errors (522-524)
+    if c == 407 or c == 502 or c == 504 or c == 522 or c == 523 or c == 524 then
+        return false
+    end
+    return true
+end
+
 -- Dual-path probe for domain: supports 443/8443 HTTPS, 80/8080 HTTP, and non-HTTP TCP ports
 local function probe_domain(dom, ports, proxy_cfg)
     local pub_ip = resolve_domestic_v4(dom)
@@ -250,7 +260,7 @@ local function probe_domain(dom, ports, proxy_cfg)
             shell_quote(url)
         ) or nil
         local pcmd = proxy_cfg and string.format(
-            "curl -s -o /dev/null -m 5 -K %s -w '%%{http_code}' %s",
+            "curl -s -o /dev/null -m 5 --proxytunnel -K %s -w '%%{http_code}' %s",
             shell_quote(proxy_cfg),
             shell_quote(url)
         ) or nil
@@ -260,14 +270,14 @@ local function probe_domain(dom, ports, proxy_cfg)
         proxy_code = tonumber(p_out:match("(%d+)")) or 0
 
         -- Fallback to HTTP 80 if 443 failed and port 80 was observed
-        if port == 443 and has_80 and (direct_code == 0 or proxy_code == 0 or proxy_code == 407) then
+        if port == 443 and has_80 and (direct_code == 0 or not is_proxy_http_ok(proxy_code)) then
             local fdcmd = (pub_ip and direct_code == 0) and string.format(
                 "curl -s -o /dev/null -m 4 --resolve %s -w '%%{http_code}' %s",
                 shell_quote(dom .. ":80:" .. pub_ip),
                 shell_quote("http://" .. dom .. "/")
             ) or nil
-            local fpcmd = (proxy_cfg and (proxy_code == 0 or proxy_code == 407)) and string.format(
-                "curl -s -o /dev/null -m 5 -K %s -w '%%{http_code}' %s",
+            local fpcmd = (proxy_cfg and not is_proxy_http_ok(proxy_code)) and string.format(
+                "curl -s -o /dev/null -m 5 --proxytunnel -K %s -w '%%{http_code}' %s",
                 shell_quote(proxy_cfg),
                 shell_quote("http://" .. dom .. "/")
             ) or nil
@@ -278,7 +288,7 @@ local function probe_domain(dom, ports, proxy_cfg)
             end
             if fpcmd then
                 local pc2 = tonumber(fp_out:match("(%d+)")) or 0
-                if pc2 > 0 and pc2 ~= 407 then proxy_code = pc2 end
+                if is_proxy_http_ok(pc2) then proxy_code = pc2 end
             end
         end
     else
@@ -300,7 +310,7 @@ local function probe_domain(dom, ports, proxy_cfg)
     end
 
     local direct_ok = (direct_code >= 100)
-    local proxy_ok = (proxy_code >= 100 and proxy_code ~= 407)
+    local proxy_ok = is_proxy_http_ok(proxy_code)
     return direct_ok, proxy_ok, direct_code, proxy_code, pub_ip
 end
 
@@ -315,13 +325,13 @@ local function probe_ip(ip, ports, proxy_cfg)
         local scheme = (port == 80 or port == 8080) and "http" or "https"
         local url = string.format("%s://%s:%d/", scheme, host_ip, port)
         local dcmd = string.format("curl -g -s -o /dev/null -m 4 -k -w '%%{http_code}' %s", shell_quote(url))
-        local pcmd = proxy_cfg and string.format("curl -g -s -o /dev/null -m 5 -k -K %s -w '%%{http_code}' %s",
+        local pcmd = proxy_cfg and string.format("curl -g -s -o /dev/null -m 5 -k --proxytunnel -K %s -w '%%{http_code}' %s",
             shell_quote(proxy_cfg), shell_quote(url)) or nil
         local d_out, p_out = run_dual_cmds(dcmd, pcmd)
         local dc = tonumber(d_out:match("(%d+)")) or 0
         local pc = tonumber(p_out:match("(%d+)")) or 0
         direct_ok = (dc >= 100)
-        proxy_ok = (pc >= 100 and pc ~= 407)
+        proxy_ok = is_proxy_http_ok(pc)
     else
         local dcmd = string.format("curl -g -s -o /dev/null --connect-timeout 3 -m 3 -w '%%{time_connect}' %s",
             shell_quote("telnet://" .. host_ip .. ":" .. tostring(port)))

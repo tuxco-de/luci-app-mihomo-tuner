@@ -148,7 +148,8 @@
                     '<div class="mt-probe-line">代理: ' + (item.proxy_ok ? '<b style="color:var(--mt-success);">可达</b>' : '<b style="color:var(--mt-danger);">不可达</b>') + '</div>';
             } else {
                 var dOk = item.direct_code >= 100;
-                var pOk = item.proxy_code >= 100 && item.proxy_code !== 407;
+                var pc = item.proxy_code || 0;
+                var pOk = pc >= 100 && pc !== 407 && pc !== 502 && pc !== 504 && pc !== 522 && pc !== 523 && pc !== 524;
                 probeTxt = '<div class="mt-probe-line">直连: ' + (dOk ? ('<b style="color:var(--mt-success);">HTTP ' + item.direct_code + '</b>') : '<b style="color:var(--mt-danger);">不可达</b>') + '</div>' +
                     '<div class="mt-probe-line">代理: ' + (pOk ? ('<b style="color:var(--mt-success);">HTTP ' + item.proxy_code + '</b>') : '<b style="color:var(--mt-danger);">不可达</b>') + '</div>';
             }
